@@ -95,10 +95,10 @@ class AuthVerifier:
 
     async def owner(self, request):
         token = request.cookies.get("__session")
-        if not token:
+        # Without Clerk every visitor is a guest. Browsers share localhost cookies
+        # across ports, so another app's __session must not break this one.
+        if not token or not os.getenv("CLERK_SECRET_KEY"):
             return None
-        if not os.getenv("CLERK_SECRET_KEY"):
-            raise HTTPException(503, "Sign-in is not configured on this server")
         try:
             if len(token) > 8192:
                 raise ValueError("Oversized token")
