@@ -7,7 +7,7 @@ import os
 import time
 import uuid
 from collections import defaultdict, deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -16,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from . import store
+from . import keepalive, store
 from .ai import OpenAIProvider, ai_available
 from .ai_connection import connection_from_headers
 from .analysis import analyze, refresh_policy_findings, utcnow
@@ -207,9 +207,15 @@ async def lifespan(application):
             # A storage outage must not prevent the liveness server from starting.
             pass
     storage.users += 1
+    target = keepalive.settings()
+    pinger = asyncio.create_task(keepalive.run(*target)) if target else None
     try:
         yield
     finally:
+        if pinger:
+            pinger.cancel()
+            with suppress(asyncio.CancelledError):
+                await pinger
         storage.users -= 1
         if storage.users == 0:
             try:
