@@ -27,7 +27,11 @@ class PostgresExecutor:
         self._slots = asyncio.Semaphore(CAPACITY)
         self._pool = AsyncConnectionPool(
             conninfo=os.environ["DATABASE_URL"],
-            min_size=0, max_size=CAPACITY, timeout=1, open=False,
+            min_size=0, max_size=CAPACITY, open=False,
+            # Serverless databases such as Neon sleep when idle: replace dropped
+            # connections, and let a deployment allow more time for the wake-up.
+            timeout=float(os.getenv("CASCADEGRAPH_DB_WAIT_SECONDS", "1")),
+            check=AsyncConnectionPool.check_connection,
             reconnect_timeout=2,
             kwargs={
                 "connect_timeout": 2,

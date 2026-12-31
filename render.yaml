@@ -1,0 +1,13 @@
+# Free compute on Render; history in a free external PostgreSQL such as Neon.
+# Render's own free PostgreSQL is not used because it expires after 30 days.
+services:
+  - type: web
+    name: cascadegraph
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: CASCADEGRAPH_DB_WAIT_SECONDS
+        value: "4"
