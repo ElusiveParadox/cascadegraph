@@ -20,6 +20,12 @@ source-backed policies and call edges, then run deterministic what-if simulation
   source evidence inspection and JSON report export.
 - A real three-service Compose experiment and least-privilege GitHub Actions.
 
+## Run it for free
+```sh
+./scripts/run-local.sh   # then open http://127.0.0.1:8000
+```
+See [free local and online hosting](docs/FREE_HOSTING.md).
+
 ## Run in Replit
 Use the managed workflows:
 `artifacts/cascadegraph: web` and `artifacts/api-server: API Server`.

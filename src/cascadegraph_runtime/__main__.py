@@ -11,7 +11,7 @@ if not 0 < port < 65536:
 if __name__ == "__main__":
     uvicorn.run(
         "cascadegraph_runtime.app:app",
-        host="0.0.0.0",
+        host=os.getenv("HOST", "0.0.0.0"),
         port=port,
         access_log=False,
     )

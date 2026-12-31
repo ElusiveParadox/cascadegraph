@@ -8,11 +8,12 @@ import time
 import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
+from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from . import store
@@ -85,6 +86,9 @@ class SafetyMiddleware(BaseHTTPMiddleware):
             "X-Correlation-ID": correlation, "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
         })
+        if request.url.path.startswith("/assets/") and response.status_code == 200:
+            # Vite puts a content hash in every asset name.
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         logger.info(json.dumps({"correlation_id": correlation, "method": request.method,
                                "status": response.status_code,
                                "duration_ms": round((time.monotonic() - started) * 1000)}))
@@ -96,6 +100,9 @@ class SafetyMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if request.url.path in {"/api/healthz", "/api/v1/health/live", "/api/v1/health/ready"}:
             # Operational health is independent of client rate/session state.
+            return await call_next(request)
+        if request.method in {"GET", "HEAD"} and not request.url.path.startswith("/api"):
+            # Frontend files need no session; the cookie is scoped to /api anyway.
             return await call_next(request)
         mutating = request.method in {"POST", "PATCH", "DELETE"}
         origin = request.headers.get("origin")
@@ -472,3 +479,28 @@ async def report(analysisId: str, request: Request):
     return dict(schema_version="1.0", generated_at=utcnow(), analysis=a,
                 simulations=await request.app.state.storage.run(store.simulations, request.state.owner, analysisId),
                 measured_validation=validation_status(), limitations=LIMITATIONS)
+
+
+def serve_frontend(application: FastAPI, directory: str) -> None:
+    """Serve the built workbench from the API process, so one free service hosts both."""
+    root = Path(directory).resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        raise RuntimeError("CASCADEGRAPH_STATIC_DIR has no index.html; build the frontend first")
+
+    @application.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def frontend(path: str):
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, detail="Not found")
+        file = (root / path).resolve()
+        if file.is_relative_to(root) and file.is_file():
+            return FileResponse(file)
+        if path.startswith("assets/"):
+            raise HTTPException(404, detail="Not found")
+        # Client-side routes such as /analyses/{id} load the application shell.
+        return FileResponse(index)
+
+
+# Registered last so every API route takes precedence.
+if os.getenv("CASCADEGRAPH_STATIC_DIR"):
+    serve_frontend(app, os.environ["CASCADEGRAPH_STATIC_DIR"])
