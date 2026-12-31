@@ -33,8 +33,8 @@ DATABASE_URL=postgresql://user@127.0.0.1:5432/cascadegraph ./scripts/run-local.s
 Free-tier limits, checked December 2026 (confirm current terms with each
 provider):
 
-- Render stops an idle service after 15 minutes; the next visit takes about a
-  minute. A workspace gets 750 instance hours a month and 512 MB of memory per
+- Render stops a service after 15 minutes without traffic (see **Staying
+  awake** below). A workspace gets 750 instance hours a month and 512 MB of memory per
   free instance. See https://render.com/docs/free.
 - Neon offers 1 GB of storage and 100 compute-unit hours per project each month,
   and sleeps after 5 idle minutes.
@@ -42,6 +42,22 @@ provider):
   visitors. This suits a demo or a small team, not public traffic.
 - Large uploads may exceed 512 MB of memory. Upload only the relevant files or
   choose a project folder.
+
+## Staying awake
+
+On Render the app requests its own `/api/healthz` every 10 minutes, using the
+`RENDER_EXTERNAL_URL` that Render sets, so the free service does not reach the
+15-minute idle limit. The ping does not touch the database, so Neon still
+sleeps. Set `CASCADEGRAPH_KEEPALIVE_MINUTES` to `0` to turn it off.
+
+- One always-on service uses up to 744 of the 750 monthly instance hours. A
+  second free service in the same workspace would use them up, and Render then
+  suspends all free services until the next month.
+- The ping cannot wake a service that Render has already stopped. Open the site
+  once and it resumes pinging.
+- Render's documentation does not say whether a service's requests to itself
+  count as traffic. If the site still sleeps, point an external uptime monitor
+  at `/api/healthz`.
 
 ## Optional extras
 
