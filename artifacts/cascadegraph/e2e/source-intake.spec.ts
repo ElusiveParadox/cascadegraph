@@ -41,6 +41,8 @@ test("missing source guidance leads to a complete files-only analysis", async ({
     await expect(page.getByTestId("button-analyze-repository")).toBeDisabled();
     await expect(page.getByTestId("button-analyze-sample")).toBeDisabled();
     releaseHistory();
+    // setInputFiles does not wait for a disabled picker to become enabled.
+    await expect(page.getByTestId("input-source-files")).toBeEnabled();
     await page.getByTestId("input-source-files").setInputFiles({
       name: "client.py", mimeType: "text/plain", buffer: Buffer.from(clientSource),
     });
@@ -50,6 +52,7 @@ test("missing source guidance leads to a complete files-only analysis", async ({
     owned.push(new URL(page.url()).pathname.split("/").pop()!);
     await expect(page.getByTestId("list-requested-files")).toContainText("compose");
     await page.getByTestId("link-add-source-files").click();
+    await expect(page.getByTestId("input-source-files")).toBeEnabled();
     await page.getByTestId("input-source-files").setInputFiles([
       { name: "client.py", mimeType: "text/plain", buffer: Buffer.from(clientSource) },
       { name: "compose.yaml", mimeType: "text/yaml", buffer: Buffer.from(compose) },
