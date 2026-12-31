@@ -140,6 +140,7 @@ for (const size of sizes) {
         const home = overlay.getByTestId("link-nav-home");
         const validation = overlay.getByTestId("link-nav-validation");
         const help = overlay.getByTestId("link-nav-help");
+        const settings = overlay.getByTestId("link-nav-settings");
         await expectKeyboardFocus(brand);
         await page.keyboard.press("Tab");
         await expectKeyboardFocus(home);
@@ -147,10 +148,12 @@ for (const size of sizes) {
         await expectKeyboardFocus(validation);
         await page.keyboard.press("Tab");
         await expectKeyboardFocus(help);
+        await page.keyboard.press("Tab"); // Account footer is part of the loop.
+        await expectKeyboardFocus(settings);
         await page.keyboard.press("Tab"); // Wrap, never reach the covered intake.
         await expectKeyboardFocus(toggle);
         await page.keyboard.press("Shift+Tab");
-        await expectKeyboardFocus(help);
+        await expectKeyboardFocus(settings);
         await page.keyboard.press("Tab");
         await page.keyboard.press("Tab");
         await expectKeyboardFocus(brand);
@@ -177,6 +180,8 @@ for (const size of sizes) {
         await expectKeyboardFocus(toggle);
         await page.keyboard.press("Enter");
         await page.keyboard.press("Shift+Tab");
+        await page.keyboard.press("Shift+Tab");
+        await expectKeyboardFocus(settings);
         await page.keyboard.press("Shift+Tab");
         await expectKeyboardFocus(help);
         await page.keyboard.press("Enter");
