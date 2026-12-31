@@ -1,5 +1,181 @@
 # Progress
 
+## Own API key option and usable workbench flows — 2026-11-11
+- Moved GitHub into Google's social-login section above email on sign-in
+  and sign-up. It mounts only with the real provider section, never alone
+  during SDK loading. Desktop/mobile/keyboard checks passed. The managed
+  service still rejects GitHub as disabled; this remains an honest visible
+  error, not a claimed successful login.
+- Restored the managed API workflow after an older listener occupied its
+  port. Full regression checks now pass: 144 backend tests, 30 frontend
+  helper tests, shared/frontend type checking, Ruff and production build.
+- Browser checks exercised real sample/source/ZIP analysis, evidence/edge
+  review, policy correction, baseline/candidate simulation, JSON export
+  and refreshed history. Validation/help retained their measured/static
+  scope disclosures. A final deletion was interrupted by live code reloads;
+  its isolated stable-server recheck is tracked separately.
+- Added AI settings with OpenAI/OpenRouter selection, editable model ID
+  and an own-key password field. It selects the key only for this tab and
+  clears the draft immediately; refresh, identity change, sign-out or Remove
+  key discards it. No browser/database credential persistence was added.
+- Wired personal credentials into all four AI-enabled ingestion paths,
+  with strict opt-in, fixed provider origins, concurrent request isolation,
+  sanitized credential/model/quota/connection errors, no redirect following,
+  no automatic own-key retries and no managed-billing fallback.
+- Credential regressions used fake canaries and mocked provider transport;
+  no real user key was requested or billed. Live provider acceptance is
+  intentionally checked only when a user runs an opted-in analysis.
+- Managed Replit AI provisioning did not finish because it requires phone
+  verification. The own-key path does not depend on that provisioning.
+- Stable-server browser follow-up verified the settings form, provider/model
+  selection, cleared input/status-only metadata, opt-in availability, mobile
+  fit, Remove key and refresh clearing. Cancel/confirm deletion now passed
+  through the UI, with 204 responses and empty reloaded test history.
+- The browser's opted-in transport abort did not prevent server processing:
+  an explicitly fake canary reached OpenRouter and was rejected with 401.
+  No real key or successful/billable generation was used. This is not claimed
+  as mocked-only browser transport or successful live AI extraction. Backend
+  credential isolation/non-disclosure tests used fully mocked transports.
+- Required model validation now disables an empty-model submission. Invalid
+  replacement credentials/models cannot overwrite an existing valid connection.
+
+## Authentication outage regressions — 2026-11-11
+- Added isolated mocked transport regressions for stalled JWKS headers, trickling
+  bodies, concurrent failure cooldown, bounded lock admission, cancellation and
+  cached-key continuity. Added a three-second total JWKS deadline and rechecked
+  cooldown after lock admission to close the exposed gaps.
+- Exercised all eight managed proxy slots, bounded overload with concurrent
+  liveness, oversized/trickling response streams, transport errors and
+  cancellation during admission, upload and response reads. Verified stream
+  closure, exact slot recovery and no credential-bearing POST replay.
+- Temporary SQLite integration verifies unchanged history and browser cookies on
+  failed verification, account continuity after recovery, other-owner rejection
+  and cookie-only authentication. No real provider outages or shared data changes.
+- Passed `uv run --frozen pytest -q` (**139 passed**),
+  `uv run --frozen ruff check src tests`, `pnpm run typecheck`,
+  `pnpm --filter @workspace/cascadegraph test` (**26 tests plus workspace checks**)
+  and `git diff --check`. No browser sign-in journey or publication was attempted.
+- Restarted the managed API service with clean startup; proxied liveness returned
+  `{"status":"ok"}` and rendered correctly in the preview screenshot.
+
+## Password recovery verification — 2026-11-11
+- Verified the existing Clerk widget with an isolated reserved development test
+  identity: recovery/back navigation, real invalid-code rejection, real password
+  change, authenticated history GET and signed-in identity after reload.
+- Expired-code presentation used a single targeted provider-response fixture,
+  not a real expired challenge. Refreshing the recovery subroute returns to the
+  password step; recovery can be restarted.
+- Added five authentication regressions for transient proxy credential handling
+  (success/invalid/expired/transport), unchanged isolated database contents and
+  original-account history access with a replacement signed session. Strengthened
+  the existing rejected-password-field test with INFO logs and a database dump.
+- Targeted SDK-only browser evidence found one password-bearing request during
+  Clerk reset, no password-bearing application API requests, and no canary in
+  response/error/console/browser storage. Request destination was not independently
+  classified; report does not claim stronger evidence.
+- The first disposable test password appeared in an automatic browser accessibility
+  snapshot, not app logs; a subsequent SDK-only reset replaced it. The test
+  identity remains signed out in development because self-delete required
+  additional verification. No user credentials or real recipients were used.
+- Passed `uv run --frozen pytest` (125), `uv run --frozen ruff check src tests`,
+  `pnpm run typecheck` and frontend unit checks. Managed services started cleanly;
+  sign-in screenshot rendered. See `docs/PASSWORD_RECOVERY_VERIFICATION.md`.
+- No second password store, application authentication changes, provider setting
+  changes or production publication. Production configuration, actual expiration
+  and real email delivery remain separate unverified gates.
+
+## Explicit GitHub entry point and password review — 2026-11-11
+- Added a visible Continue with GitHub control on both sign-in and sign-up,
+  wired to real Clerk SDK SSO with loading, retry/error feedback and an
+  artifact-relative OAuth callback. Avoided duplicate prebuilt GitHub controls.
+- Browser follow-up confirmed exactly one GitHub control, Google/email
+  availability, keyboard access and mobile fit. The real provider request
+  returned 422 because GitHub is still absent from its enabled strategies;
+  the page now says so clearly and leaves other login methods usable. No
+  successful GitHub consent/login is claimed.
+- Reviewed application schema, credential routes and logging. CascadeGraph
+  stores neither passwords nor password hashes and has no plaintext password
+  comparison. Clerk's published password design describes bcrypt hashing;
+  its internal database was not independently inspected. Production proxy
+  credential bytes are transient, not persisted/logged.
+- A non-secret password canary regression verifies unsupported password/hash
+  inputs are rejected without value echo, logging or analysis creation.
+  Seven auth regressions, 26 frontend helper tests, type checking, Ruff and
+  production frontend build passed.
+- Dependency/privacy scanners reported no findings. Static scanning flagged
+  request-derived proxy paths as potential SSRF. Hardened construction to
+  copy path/query into a fixed HTTPS origin with an explicit host/port allowlist;
+  added adversarial URL regression checks, all passing. The static warning
+  remains reported and reviewed in SECURITY.md, not suppressed.
+
+## Sidebar authentication — 2026-11-11
+- Added Replit-managed Clerk SignIn/SignUp with the existing Poppins/red theme,
+  branded mark, OAuth callback routes and a public guest workbench.
+- Replaced sidebar API/model/AI diagnostics with Sign in or name/email and
+  Sign out. Mobile keyboard focus includes the account button.
+- Added cookie-verified account ownership on the Python API with bounded async
+  signing-key retrieval. Stable account owners are separate from unforgeable
+  guest ownership; no automatic guest transfer or schema changes.
+- Added same-origin cookie cleanup before SDK sign-out, identity-scoped query
+  caches and selection reset. Kept all records' existing 24-hour expiry.
+- Verification: 119 Python tests passed; Ruff, workspace type checks, 23 frontend
+  helper tests and frontend production build passed; dependency audit found no
+  known vulnerabilities. A targeted production-proxy regression also passed
+  after adding admission and total-duration limits.
+- A real programmatic Clerk browser journey verified signed-in footer, sample
+  graph, reload persistence, sign-out/404 isolation, same-account history
+  recovery, deletion and mobile keyboard sign-out. OAuth provider consent and
+  real email delivery were not exercised.
+- Google and email were visible. The user reported enabling GitHub; a fresh
+  sign-in capture still showed no GitHub button, so environment/provider
+  configuration needs confirmation. No fake provider button was added.
+- Follow-up: the user confirmed GitHub was enabled in both environments.
+  Verified canonical frontend wiring, checked current allowed SDK versions,
+  and restarted both services. A fresh browser response from Clerk returned
+  HTTP 200 with `Cache-Control: no-store` and only `oauth_google` in its live
+  social configuration; `oauth_github` was absent. The remaining mismatch is
+  not a hidden UI button or a browser cache. Provider-panel evidence is needed
+  to check save/validation state or a managed-instance mismatch.
+
+## Repeated source-path conflict resolution — 2026-11-11
+- Source picks and folder discovery stage conflicting batches before changing
+  the selection. Explicit Keep existing, Replace and Cancel choices retain edited
+  paths, unaffected files and manual Analyze submission.
+- Conflict identity uses the trimmed repository-relative path sent to the API.
+  Discovery remains bounded independently; final count and byte limits apply
+  atomically to the resolved selection, allowing replacement at capacity.
+- Five focused unit checks cover single-file decisions, edited paths, nested
+  folder reselection, conflicts between dropped roots and resolved byte limits.
+  Frontend unit suite passed (23 tests plus workspace helper checks).
+- Desktop and phone single-file browser checks passed. The initial nested-folder
+  checks reached submission but Chromium did not expose disk-backed request
+  bodies to Playwright. Test-only FormData capture and independent incoming disk
+  fixtures fixed that limitation; the narrow nested-folder rerun passed on both
+  viewports, including content/path assertions and atomic overflow rejection.
+- Passed workspace type checks, a separate browser-spec TypeScript check,
+  `uv run --frozen ruff check src tests`, and `uv run --frozen pytest` (112 passed).
+  Managed web/API workflows started cleanly; overview screenshot rendered without
+  browser errors. No production publication.
+
+## Repository folder intake — 2026-11-11
+- Added an optional native directory picker and directory drops alongside the
+  unchanged individual-file picker. The selected root name is removed, nested
+  paths are retained, and the optional project prefix is applied consistently.
+- Sequential browser directory reads stop at advertised entry/source-count,
+  per-source and total-byte limits, including the existing selection. Failed
+  batches leave previous files untouched; discovery never submits an analysis.
+- Unsupported, ignored and unreadable entries are reported with bounded details.
+  Ignored directories are not traversed; recursion has a depth guard.
+- Passed `pnpm run typecheck`, frontend helper checks (18 tests plus workspace
+  helpers), `uv run --frozen pytest` (112 tests), and
+  `uv run --frozen ruff check src tests`. Folder checks cover nested/batched
+  discovery, mixed roots, ignored/unreadable entries, oversized trees and exact
+  byte/count boundaries. No interactive browser journey is claimed.
+- Production frontend build passed with the required temporary `PORT` and
+  `BASE_PATH` values (existing source-map/chunk-size warnings only). Managed
+  web/API workflows started cleanly; overview screenshot showed both native
+  pickers and explicit Analyze control, with no browser errors.
+
 ## PostgreSQL migration and usability verification — 2026-11-10
 - Replaced live SQLite process calls with a lifecycle-owned bounded async
   PostgreSQL pool. Preserved owner checks, cookies, retention, quotas,

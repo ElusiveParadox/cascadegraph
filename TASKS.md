@@ -1,9 +1,8 @@
 # Active work
 
-Current user-requested work: repair storage initialization, migrate live storage
-to PostgreSQL, preserve existing session data, verify desktop/mobile analysis,
-correction, simulation, export and deletion, and submit all safe current source
-changes to the existing GitHub repository through passing CI.
+Current user-requested work: add Google, GitHub and email sign-in, replace the
+technical sidebar footer with account controls, and verify sign-out and
+account/guest history isolation. Keep the public guest workbench usable.
 
 | ID | Priority | Phase | Work | Depends on | Status | Acceptance |
 |---|---|---|---|---|---|---|
@@ -18,4 +17,8 @@ changes to the existing GitHub repository through passing CI.
 | CG-HISTORY-RETRY | P1 | 3 | Space history reads during storage outages | CG-STORAGE | DONE | Retry-After minimum, jitter/caps, finite retries, no uncertain-session or mutation replay; focused frontend checks |
 | CG-DESKTOP-ACCESS | P1 | 3 | Catch desktop layout and keyboard-access regressions | CG-SOURCE | DONE | Wide/compact/200%-zoom-equivalent browser assertions cover intake, skip navigation, visible focus, active pages and local overflow; existing ownership workflows retained |
 | CG-NAV-FOCUS | P1 | 3 | Contain keyboard focus in compact navigation | CG-DESKTOP-ACCESS | DONE | Expanded/control announcements, bidirectional focus loop, Escape/toggle/link dismissal and focus return; desktop resize removes the trap |
+| CG-RECOVERY | P1 | 3 | Verify Clerk recovery and credential isolation | CG-CORE | DONE | Real development reset/session reload and invalid-code rejection; fixture-only expiry presentation; transient proxy and account-owner regressions; production/delivery limitations reported separately |
+| CG-AUTH-OUTAGES | P1 | 3 | Keep sign-in responsive during authentication outages | CG-RECOVERY | DONE | Mocked stalled/trickling JWKS, queued failure cooldown, bounded admission, saturated proxy/liveness, response limits and cancellation; recovered ownership and unchanged cookies/history |
 | CG-FILE-DROP | P1 | 3 | Drag repository archives and source files into the workbench | CG-SOURCE | DONE | Shared drop feedback, atomic selection validation against server limits, retained path editing and explicit submission; desktop/phone keyboard and rejection checks |
+| CG-FOLDER-INTAKE | P1 | 3 | Select or drop repository folders without retyping nested paths | CG-FILE-DROP | DONE | Optional native folder picker and bounded batched directory discovery; skipped-entry reporting, atomic source limits and nested-path checks; individual-file picker and explicit submission retained |
+| CG-SOURCE-CONFLICTS | P1 | 3 | Resolve repeated source paths before adding a batch | CG-FOLDER-INTAKE | DONE | Explicit keep-existing, replace and cancel choices; edited paths and unaffected files retained; resolved source limits and explicit Analyze enforced; focused single-file and nested-folder checks |
