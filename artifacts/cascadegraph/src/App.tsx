@@ -24,10 +24,12 @@ import { AUTH_UNAVAILABLE, AuthStateProvider, clearBrowserCookie, useAuthState, 
 import { writeSelection } from '@/lib/workspace';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 
-const clerkPubKey = publishableKeyFromHost(
-  window.location.hostname,
-  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
-);
+// Without a configured key there is no Clerk app to load. The helper would derive
+// one from the hostname, leaving the workbench stuck on a loading state.
+const configuredClerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+const clerkPubKey = configuredClerkKey
+  ? publishableKeyFromHost(window.location.hostname, configuredClerkKey)
+  : undefined;
 
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
