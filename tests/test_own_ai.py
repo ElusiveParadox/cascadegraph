@@ -13,6 +13,12 @@ from cascadegraph_runtime.security import InputError
 CANARY = "test-only-api-key-canary-never-a-real-credential"
 
 
+@pytest.fixture(autouse=True)
+def ai_enabled_on_server(monkeypatch):
+    # CI runs the suite with LLM_ENABLED=false; these tests mock every provider.
+    monkeypatch.setenv("LLM_ENABLED", "true")
+
+
 def headers(provider="openai", model="gpt-5.4-mini", key=CANARY):
     return {"x-cascadegraph-ai-provider": provider, "x-cascadegraph-ai-model": model, "x-cascadegraph-ai-key": key}
 
