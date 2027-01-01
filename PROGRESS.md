@@ -517,3 +517,12 @@
 - Full browser run: 34 passed, 2 failed in the known flaky desktop-layout history
   overflow test; repeating that project twice gave 18 passed, 2 failed in the
   same test.
+
+## 2027-01-01: Released cascadegraph-measure 0.2.0
+
+- Merged through pull request 5 and tagged `measure-v0.2.0`. The release
+  workflow built the arm64 and x86_64 binaries. The formula is published in
+  `ElusiveParadox/homebrew-tap`, replacing the "nothing is published" note above.
+- `brew install elusiveparadox/tap/cascadegraph-measure` installed and ran on an
+  Apple Silicon Mac. The Intel binary has not been run.
+- A connection to the hosted site has not been tried.
