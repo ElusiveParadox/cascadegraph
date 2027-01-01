@@ -32,6 +32,10 @@ been suppressed or represented as a clean scan.
 ## Repository handling
 
 Never execute uploaded repositories. Only bundled sample code runs in isolated CI.
+The optional `tools/cascadegraph-measure` command runs a project on its owner's
+computer, not on the server, and is not a sandbox. A one-time code connects it to
+one analysis; while connected, that page can start bounded load tests. Its results
+are shown as unverified. See its README.
 Uploads are limited to 50 MiB compressed, 200 MiB expanded, 2,000 entries and
 512 KiB per supported source file (20 MiB retained source). YAML aliases,
 symlinks, traversal and encrypted archives are rejected. Public GitHub fetching

@@ -68,6 +68,9 @@ function Inspector({ analysis, sel }: { analysis: Analysis; sel: GraphSelection 
 function AnalysisView({ analysis }: { analysis: Analysis }) {
   const [sel, setSel] = useState<GraphSelection>(analysis.edges[0] ? { kind: "edge", id: analysis.edges[0].id } : analysis.nodes[0] ? { kind: "node", id: analysis.nodes[0].id } : null);
   const unresolved = analysis.policies.filter((p) => p.unresolved.length > 0 || p.max_total_attempts === null).length;
+  // Security results belong to the Security tab only.
+  const findings = analysis.findings.filter((f) => f.category !== "security");
+  const stages = analysis.stages.filter((s) => s !== "Compose security checks completed");
   const hot = new Set(analysis.policies.map((p) => p.service_id).filter((x): x is string => !!x));
   return (
     <>
@@ -103,8 +106,8 @@ function AnalysisView({ analysis }: { analysis: Analysis }) {
         <Panel title="Inspector"><Inspector analysis={analysis} sel={sel} /></Panel>
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
-        <Panel title="Findings" meta={analysis.findings.length} className="lg:col-span-2">
-          {analysis.findings.length ? <ul className="space-y-2">{analysis.findings.map((f, i) => (
+        <Panel title="Findings" meta={findings.length} className="lg:col-span-2">
+          {findings.length ? <ul className="space-y-2">{findings.map((f, i) => (
             <li key={i} className="flex gap-3 rounded-sm border border-border p-3" data-testid={`card-finding-${i}`}>
               <div className="pt-0.5"><Tag tone={severityTone(f.severity)}>{f.severity}</Tag></div>
               <div><div className="text-sm font-semibold">{f.title}</div><div className="mt-0.5 text-sm text-muted-foreground">{f.detail}</div></div>
@@ -112,7 +115,7 @@ function AnalysisView({ analysis }: { analysis: Analysis }) {
         </Panel>
         <div className="space-y-4">
           <Panel title="Pipeline stages">
-            {analysis.stages.length ? <ol className="space-y-1">{analysis.stages.map((s, i) => <li key={i} className="num flex gap-2 text-xs"><span className="text-primary">{String(i + 1).padStart(2, "0")}</span>{s}</li>)}</ol> : <Unknown>no stages reported</Unknown>}
+            {stages.length ? <ol className="space-y-1">{stages.map((s, i) => <li key={i} className="num flex gap-2 text-xs"><span className="text-primary">{String(i + 1).padStart(2, "0")}</span>{s}</li>)}</ol> : <Unknown>no stages reported</Unknown>}
           </Panel>
           <Panel title="Assumptions">
             {analysis.assumptions.length ? <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">{analysis.assumptions.map((s, i) => <li key={i}>{s}</li>)}</ul> : <span className="text-xs text-muted-foreground">None reported.</span>}

@@ -5,12 +5,15 @@
  * Source-backed retry analysis and deterministic simulation.
  * OpenAPI spec version: 1.0.0
  */
+import type { Agent } from './agent';
 import type { AnalysisSummary } from './analysisSummary';
 import type { DependencyEdge } from './dependencyEdge';
 import type { Finding } from './finding';
 import type { Policy } from './policy';
 import type { RepositorySource } from './repositorySource';
 import type { ServiceNode } from './serviceNode';
+import type { StressRun } from './stressRun';
+import type { UserMeasurement } from './userMeasurement';
 
 export type Analysis = AnalysisSummary & ({
   fingerprint: string;
@@ -22,4 +25,7 @@ export type Analysis = AnalysisSummary & ({
   findings: Finding[];
   stages: string[];
   assumptions: string[];
+  user_measurement?: UserMeasurement | null;
+  agent?: Agent | null;
+  stress_runs?: StressRun[];
 });

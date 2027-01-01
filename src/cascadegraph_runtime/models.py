@@ -1,8 +1,8 @@
 """Versioned domain contracts. None is unknown, never an implied default."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MODEL_VERSION = "des-1.0"
 
@@ -73,6 +73,8 @@ class Finding(StrictModel):
     severity: str
     title: str
     detail: str
+    category: Literal["analysis", "security"] = "analysis"
+    evidence: list[Evidence] = Field(default_factory=list)
 
 
 class RepositorySource(StrictModel):
@@ -81,6 +83,144 @@ class RepositorySource(StrictModel):
     ref: str
     project_path: str = "."
     supplemented_paths: list[str] = Field(default_factory=list)
+
+
+ServiceName = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")]
+
+
+class MeasuredCall(StrictModel):
+    caller: ServiceName
+    target: ServiceName
+    # Times the caller reached the target, one number per request.
+    attempts: list[Annotated[int, Field(ge=0, le=100000, strict=True)]] = Field(min_length=1, max_length=20)
+
+
+class MeasuredScenarioUpload(StrictModel):
+    fault: Literal["none", "error", "delay"]
+    target: ServiceName | None = None
+    delay_ms: int | None = Field(default=None, ge=1, le=10000, strict=True)
+    statuses: list[Annotated[int, Field(ge=0, le=599, strict=True)]] = Field(min_length=1, max_length=20)
+    durations_ms: list[Annotated[int, Field(ge=0, le=600000, strict=True)]] = Field(min_length=1, max_length=20)
+    calls: list[MeasuredCall] = Field(min_length=1, max_length=20)
+
+
+class MeasurementUpload(StrictModel):
+    """What the user-run tool sends: numbers and service names, nothing else."""
+
+    schema_version: Literal[1]
+    tool_version: str = Field(max_length=20, pattern=r"^\d+\.\d+\.\d+$")
+    entry_service: ServiceName
+    requests_per_scenario: int = Field(ge=1, le=20, strict=True)
+    scenarios: list[MeasuredScenarioUpload] = Field(min_length=1, max_length=10)
+
+
+class MeasuredScenario(MeasuredScenarioUpload):
+    # Simulator attempts per request into each called service; added by the server.
+    predicted: dict[str, float] | None = None
+
+
+class UserMeasurement(StrictModel):
+    received_at: str
+    tool_version: str
+    entry_service: str
+    requests_per_scenario: int
+    scenarios: list[MeasuredScenario]
+    prediction_unavailable: str | None = None
+
+
+class MeasureCode(StrictModel):
+    sha256: str
+    expires_at: str
+
+
+class AgentHello(StrictModel):
+    """What the connected tool says about the project: service names only."""
+
+    tool_version: str = Field(max_length=20, pattern=r"^\d+\.\d+\.\d+$")
+    entry_service: ServiceName
+    targets: list[ServiceName] = Field(min_length=1, max_length=8)
+
+
+class TestRequest(StrictModel):
+    """A test chosen in the web page. The tool enforces the same limits itself."""
+
+    kind: Literal["retries", "stress"]
+    requests: int = Field(ge=1, le=1000, strict=True)
+    concurrency: int = Field(default=1, ge=1, le=50, strict=True)
+    fault: Literal["none", "error", "delay"] = "none"
+    target: ServiceName | None = None
+    delay_ms: int | None = Field(default=None, ge=1, le=10000, strict=True)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if (self.fault == "none") != (self.target is None) or (self.fault == "delay") != (self.delay_ms is not None):
+            raise ValueError("A fault needs a target service, and only a delay takes delay_ms")
+        if self.kind == "retries" and (self.requests > 20 or self.concurrency != 1 or self.fault == "error"):
+            raise ValueError("A retry check sends 1-20 requests one at a time and fails every service in turn")
+        return self
+
+
+class TestJob(TestRequest):
+    id: str
+    status: Literal["queued", "running"]
+    created_at: str
+    started_at: str | None = None
+
+
+class Agent(StrictModel):
+    sha256: str
+    expires_at: str
+    # None until the services are up and the tool first asks for work.
+    last_seen: str | None = None
+    tool_version: str
+    entry_service: str
+    targets: list[str]
+    job: TestJob | None = None
+    last_error: str | None = None
+
+
+class StatusCount(StrictModel):
+    status: int = Field(ge=0, le=599, strict=True)
+    count: int = Field(ge=1, le=1000, strict=True)
+
+
+class StressCall(StrictModel):
+    caller: ServiceName
+    target: ServiceName
+    total: int = Field(ge=0, le=10_000_000, strict=True)
+
+
+Milliseconds = Annotated[int, Field(ge=0, le=600000, strict=True)]
+
+
+class StressUpload(StrictModel):
+    requests: int = Field(ge=1, le=1000, strict=True)
+    elapsed_ms: Milliseconds
+    p50_ms: Milliseconds
+    p95_ms: Milliseconds
+    p99_ms: Milliseconds
+    max_ms: Milliseconds
+    statuses: list[StatusCount] = Field(min_length=1, max_length=40)
+    calls: list[StressCall] = Field(min_length=1, max_length=20)
+
+
+class StressRun(StressUpload):
+    # The test settings and the prediction are added by the server.
+    received_at: str
+    entry_service: str
+    planned_requests: int
+    concurrency: int
+    fault: str
+    target: str | None = None
+    delay_ms: int | None = None
+    predicted: dict[str, float] | None = None
+
+
+class JobResult(StrictModel):
+    job_id: str = Field(max_length=64)
+    retries: MeasurementUpload | None = None
+    stress: StressUpload | None = None
+    error: str | None = Field(default=None, max_length=300)
 
 
 class Analysis(StrictModel):
@@ -102,6 +242,10 @@ class Analysis(StrictModel):
     findings: list[Finding] = Field(default_factory=list)
     stages: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
+    measure_code: MeasureCode | None = None
+    agent: Agent | None = None
+    user_measurement: UserMeasurement | None = None
+    stress_runs: list[StressRun] = Field(default_factory=list)
 
 
 class AnalysisInput(StrictModel):

@@ -434,3 +434,86 @@
   `uv run --frozen pytest` (**104 passed**) and `git diff --check`.
 - Managed web/API services started cleanly; overview screenshot rendered without
   browser errors. No production publication.
+
+## Local start with a hidden .venv (2026-12-31)
+
+- `scripts/run-local.sh` failed with `No module named cascadegraph_runtime`:
+  every file in `.venv` carried the macOS hidden flag, and Python 3.13+ skips
+  hidden `.pth` files. The source of the flag is not confirmed; the folder is
+  synced by iCloud Drive.
+- The script now sets `PYTHONPATH` to `src`.
+- Checked on macOS with the flag set on the project `.pth` file: the script
+  started, and `/api/healthz`, `/` and `/api/v1/health/ready` responded. The
+  full test suites were not rerun for this script-only change.
+
+## Compose security problem highlighting (2026-12-31)
+
+- Analyses now report serious Compose settings with source lines (ADR-012).
+  Secret values are masked.
+- Redaction also covers secret-key names, quoted values with spaces and
+  passwords inside URLs.
+- Checked locally: ruff; 160 Python tests passed, 2 skipped, with PostgreSQL;
+  151 passed, 11 skipped, without it (also with `LLM_ENABLED=false`); API code
+  generation; typecheck; 30 frontend unit tests; build; 28 browser tests; the CI
+  execution guard search; a screenshot of the panel.
+- Not run: CI, the Docker image build, the dependency audit (no dependencies
+  changed).
+
+## Security tab (2026-12-31)
+
+- The sidebar has a "Security" tab for the selected analysis. It lists the
+  security problems, says "None found" when the checks ran cleanly, and says
+  "Not checked" when the analysis has no check results.
+- Checked locally: typecheck, 30 frontend unit tests, build, 30 browser tests
+  and screenshots of the problem and none-found states.
+- Two earlier full browser runs each failed three desktop layout tests (the
+  flakiness seen before this change); the layout tests passed 10/10 alone and
+  the last full run passed 30/30.
+
+## Security tab only, and simulation readiness (2026-12-31)
+
+- Security results are no longer shown on the service graph or report pages.
+- The Simulation page now explains when an analysis has no calls, or a call has
+  no retry policy, instead of letting a run fail with HTTP 422.
+- Checked locally: typecheck, 30 unit tests, build; 30 of 32 browser tests in
+  the last full run. The two failures were desktop layout tests that also fail
+  on unchanged `main`: repeated five times, `main` failed 6 of 50 and this work
+  8 of 50 and 10 of 50.
+
+## 2026-12-31: Scenario editor fixes
+
+- Calls written as `os.getenv` plus an f-string are now found and their policies
+  bound, so the editor opens for such projects.
+- The default entry service ignores services with no calls, the entry list shows
+  only callers, `timeout` mode outlasts code timeouts, and native step checks no
+  longer block values such as 2.55.
+
+## 2026-12-31: Measurement on the user's computer
+
+- New Rust tool `tools/cascadegraph-measure` and a Measure tab that shows its
+  counts beside the simulator's prediction.
+- Checked locally on a three-service demo: the built tool ran it in Docker,
+  uploaded the counts and all four scenarios matched the prediction. No
+  containers, volumes, networks or images were left.
+- Installation is from a clone of the repository; there is no Homebrew package.
+
+## 2027-01-01: Connected testing and Homebrew packaging
+
+- `cascadegraph-measure connect` pairs a local project with the Measure tab,
+  which now starts stress tests and retry checks. This replaces the one-time
+  upload from the previous entry.
+- Added a Homebrew formula template, build script and tag-triggered release
+  workflow. Nothing is published: there is no tap or release yet, so the
+  `brew install` line on the page does not work until both exist.
+- Passed: 174 Python tests with PostgreSQL (2 skipped), 165 without it (11
+  skipped), Ruff, frontend typecheck, unit checks and build, the Measure browser
+  test on desktop and phone, and the tool's format, Clippy and 13 tests.
+- A real local run with Docker on the sample app completed a 200-request stress
+  test and a retry check; all call counts matched the prediction. Ctrl+C removed
+  the containers and disconnected the page.
+- The formula built for arm64 passed `brew style`, `audit`, `install` and `test`
+  from a temporary local tap. The x86_64 build and the release workflow have not
+  been run.
+- Full browser run: 34 passed, 2 failed in the known flaky desktop-layout history
+  overflow test; repeating that project twice gave 18 passed, 2 failed in the
+  same test.

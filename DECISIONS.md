@@ -165,3 +165,54 @@ report STORAGE_OUTCOME_UNCERTAIN and require history reconciliation, not replay.
 Read/health retries wait at least 2 seconds with jitter and bounded exponential
 backoff; mutation responses never include retry guidance. Tests use temporary
 SQLite files and spawn-local fault injection, never a shared database outage.
+
+## ADR-012 — Fixed security checks on Compose files (2026-12-31)
+
+At the user's request, analyses also report a few serious Compose settings:
+privileged containers, secrets and URL passwords written in the file, debug
+mode, Docker socket, host and whole-project mounts, powerful capabilities and
+shared host network or process namespaces. The rules are fixed, use the parsed
+YAML with its source line and never use AI. This is not a general scanner, and
+an empty result is not a safety verdict.
+
+Security findings carry `category: security` and do not change analysis status,
+which keeps describing whether the retry analysis is complete. Secret values are
+masked by position before any excerpt is made; `sha256` still identifies the
+submitted file. Files the parser rejects are reported as not checked.
+The results are shown only in the Security tab, not on the service graph or
+report pages; the downloaded report still contains them.
+
+## ADR-013: Inferred calls and their retry policies (2026-12-31)
+
+A call is inferred when an HTTP client call's address starts with a `*_URL`
+environment value, directly or through a name assigned once. Its retry policy is
+bound only when every call on the edge sits inside the same Tenacity decorator or
+retrying session, and that policy wraps no other edge. Anything else stays
+unbound for `cascadegraph.yaml`. In `timeout` mode a hanging service now outlasts
+timeouts read from code, so results for the same seed can differ where such a
+timeout exceeds the scenario's. The model version is unchanged.
+
+## ADR-014: Measurement run by the user (2026-12-31, revised 2027-01-01)
+
+Measuring needs the services to run, and the web server never executes uploaded
+code. A separate Rust command-line tool, `tools/cascadegraph-measure`, runs them
+on the user's own computer with Docker and sends back only numbers. Rust gives
+one memory-safe binary; `unsafe` is forbidden. Homebrew installs a prebuilt
+binary from a tap, so nothing is cloned into the user's project.
+
+The tool connects outward and asks for work every few seconds; nothing listens
+on the user's computer. A code tied to one analysis is exchanged once for a
+connection token that lasts an hour. The code expires after 30 minutes and both
+are stored only as SHA-256 hashes. The page can queue one test at a time and
+chooses only the request count, concurrency and failing service. The request
+path is typed into the local command, requests are `GET`, and the tool enforces
+the limits itself. It disconnects after 15 idle minutes, so a forgotten terminal
+does not keep the free database awake.
+
+The connection, queued test and last five stress runs live in the analysis
+record, so there is no schema change. CascadeGraph cannot verify the numbers:
+they are labelled unverified and stay separate from the committed sample
+validation. The rule in `validation/README.md` against metrics from the web app
+is unchanged.
+
+The tool refuses Compose settings it does not recognise. It is not a sandbox.

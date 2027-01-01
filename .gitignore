@@ -70,3 +70,6 @@ __pycache__/
 .mypy_cache/
 test-results/
 playwright-report/
+
+# Rust
+target/
