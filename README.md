@@ -54,7 +54,7 @@ Run **Real Compose validation** in GitHub Actions. It starts three actual servic
 injects faults, collects independent HTTP counters, runs equivalent simulation
 scenarios, compares counts and uploads JSON results. See
 [the protocol](docs/VALIDATION_PROTOCOL.md). A workflow definition alone is not
-proof of a successful run; actual evidence is recorded in PROGRESS.md.
+proof of a successful run; check the workflow's run history.
 
 ## Security and limitations
 No uploaded or downloaded source is executed. Public imports use fixed GitHub

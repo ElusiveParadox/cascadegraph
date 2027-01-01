@@ -36,7 +36,7 @@ or roles. Never interpret random analysis UUIDs alone as authorization.
 ## Tests
 Adversarial archive/parser fixtures, session isolation/deletion, provider failure,
 strict input validation and simulator bounds are executable repository tests.
-Actual scan and CI results belong in PROGRESS.md, not anticipated results here.
+Actual scan and CI results are in the GitHub Actions runs, not anticipated here.
 Isolated SQLite outage tests inject stalled acquisition/connect/query/commit,
 verify event-loop heartbeats, excess-capacity responses, cancellation/reaping,
 probe cooldown/recovery, cookie continuity and concurrent ownership/quota checks.
