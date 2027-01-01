@@ -67,7 +67,7 @@ mode. Private repositories require an archive or source-file upload.
 PostgreSQL stores normalized snapshots with guest-cookie or verified account ownership and 24-hour
 retention. An explicit SQLite path is supported only for local/tests. Export important reports. Model output
 is a prediction under explicit assumptions, never a production safety guarantee.
-See [security](SECURITY.md), [threat model](docs/THREAT_MODEL.md), and
+See [threat model](docs/THREAT_MODEL.md), and
 [limitations](docs/KNOWN_LIMITATIONS.md).
 
 Optional Google, GitHub and email accounts use Replit-managed Clerk. See
