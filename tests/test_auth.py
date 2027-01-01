@@ -99,12 +99,12 @@ def test_account_history_survives_browser_changes_and_rejects_other_owners(local
     client.cookies.clear()
     guessed = "acct:" + hashlib.sha256(b"user_AuthTestA").hexdigest()[:58]
     client.cookies.set("cg_session", guessed)
-    assert client.get(f"/api/v1/analyses/{aid}").status_code == 404
-    assert all(row["id"] != aid for row in client.get("/api/v1/analyses").json())
+    assert client.get(f"/api/v1/analyses/{aid}").status_code == 401
+    assert client.get("/api/v1/analyses").status_code == 401
     # A browser-supplied bearer token must not override cookie identity.
     result = client.get(f"/api/v1/analyses/{aid}",
                         headers={"authorization": "Bearer " + session_token(key)})
-    assert result.status_code == 404
+    assert result.status_code == 401
     client.cookies.clear()
     client.cookies.set("__session", session_token(key))
     assert client.delete(f"/api/v1/analyses/{aid}").status_code == 204
@@ -192,8 +192,9 @@ def test_account_resolver_rejects_arbitrary_owner(local_auth):
         store.resolve_account("guest-id")
 
 
-def test_application_api_rejects_and_never_echoes_passwords(local_auth, caplog):
+def test_application_api_rejects_and_never_echoes_passwords(local_auth, signing_key, caplog):
     caplog.set_level(logging.INFO)
+    local_auth.cookies.set("__session", session_token(signing_key[0]))
     canary = "test-only-password-canary-not-a-real-credential"
     for field in ("password", "password_hash", "passwordDigest"):
         result = local_auth.post("/api/v1/analyses", json={
@@ -213,11 +214,12 @@ def database_dump():
 
 
 @pytest.mark.parametrize("outcome", ["complete", "invalid", "expired", "transport"])
-def test_recovery_proxy_keeps_credentials_transient(monkeypatch, local_auth, caplog, outcome):
+def test_recovery_proxy_keeps_credentials_transient(monkeypatch, local_auth, signing_key, caplog, outcome):
     """Exercise production proxy wiring locally; never contact a real provider."""
     caplog.set_level(logging.INFO)
     monkeypatch.setenv("REPLIT_DEPLOYMENT", "1")
     # Populate an isolated test store before proving the proxy leaves it untouched.
+    local_auth.cookies.set("__session", session_token(signing_key[0]))
     assert local_auth.get("/api/v1/analyses").status_code == 200
     before = database_dump()
     canary = "test-only-reset-password-canary-not-a-real-credential"
@@ -276,7 +278,7 @@ def test_new_session_after_recovery_retains_only_original_account(local_auth, si
     assert expired.status_code == 401
     assert not expired.headers.get("set-cookie")
     local_auth.cookies.clear()
-    assert local_auth.get(f"/api/v1/analyses/{aid}").status_code == 404
+    assert local_auth.get(f"/api/v1/analyses/{aid}").status_code == 401
 
 
 class ControlledStream(httpx.AsyncByteStream):
@@ -713,8 +715,51 @@ def test_jwks_outage_never_reassigns_history_and_liveness_bypasses_it(monkeypatc
                 client.cookies.clear()
                 assert (await client.get(f"/api/v1/analyses/{aid}", headers={
                     "authorization": "Bearer " + token, "x-user-id": "user_AuthTestA",
-                })).status_code == 404
+                })).status_code == 401
                 client.cookies.clear()
                 client.cookies.set("__session", token)
                 assert (await client.get(f"/api/v1/analyses/{aid}")).status_code == 200
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(("method", "path"), [
+    ("get", "/api/v1/analyses"),
+    ("get", "/api/v1/system/status"),
+    ("post", "/api/v1/analyses"),
+])
+def test_signed_out_requests_are_refused_when_accounts_are_on(local_auth, method, path):
+    result = getattr(local_auth, method)(path)
+    assert result.status_code == 401
+    assert result.json()["code"] == "SIGN_IN_REQUIRED"
+    assert not result.headers.get("set-cookie")  # No guest session is created.
+
+
+def test_a_guest_cookie_does_not_replace_sign_in(local_auth):
+    result = local_auth.get("/api/v1/analyses", headers={"cookie": "cg_session=left-over-guest"})
+    assert result.status_code == 401
+
+
+def test_signed_in_requests_work_when_accounts_are_on(local_auth, signing_key):
+    local_auth.cookies.set("__session", session_token(signing_key[0]))
+    assert local_auth.get("/api/v1/analyses").status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/api/healthz", "/api/v1/health/ready", "/api/v1/validation", "/"])
+def test_public_routes_stay_open_when_accounts_are_on(local_auth, path):
+    assert local_auth.get(path).status_code != 401
+
+
+def test_measuring_tool_routes_keep_their_own_token_check(local_auth):
+    result = local_auth.post("/api/v1/agent/poll")
+    assert result.json().get("code") != "SIGN_IN_REQUIRED"
+
+
+def test_required_sign_in_without_a_key_locks_the_api(monkeypatch, tmp_path):
+    monkeypatch.setenv("CASCADEGRAPH_DB_PATH", str(tmp_path / "locked.sqlite3"))
+    monkeypatch.delenv("CLERK_SECRET_KEY", raising=False)
+    monkeypatch.setenv("CASCADEGRAPH_REQUIRE_SIGN_IN", "1")
+    with TestClient(app) as client:
+        result = client.get("/api/v1/analyses")
+        assert result.status_code == 503
+        assert result.json()["code"] == "SIGN_IN_UNCONFIGURED"
+        assert client.get("/api/healthz").status_code == 200

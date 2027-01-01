@@ -11,3 +11,10 @@ services:
         sync: false
       - key: CASCADEGRAPH_DB_WAIT_SECONDS
         value: "4"
+      # Visitors must sign in. Without the two Clerk keys below the API stays locked.
+      - key: CASCADEGRAPH_REQUIRE_SIGN_IN
+        value: "1"
+      - key: VITE_CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_SECRET_KEY
+        sync: false

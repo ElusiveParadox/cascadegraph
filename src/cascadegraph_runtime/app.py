@@ -22,7 +22,7 @@ from . import keepalive, measurement, store
 from .ai import OpenAIProvider, ai_available
 from .ai_connection import connection_from_headers
 from .analysis import analyze, refresh_policy_findings, utcnow
-from .auth import PROXY_PATH, AuthVerifier, clerk_proxy
+from .auth import PROXY_PATH, AuthVerifier, clerk_proxy, sign_in_required
 from .models import (
     MODEL_VERSION,
     Agent,
@@ -70,10 +70,17 @@ LIMITATIONS = [
     "Security checks cover a few serious Compose settings only; finding none does not mean an application is secure.",
     "Custom-loop AI support is restricted to the bundled range-loop pattern and requires explicit opt-in.",
     "Public GitHub root URLs only; no arbitrary hosts, redirect following or private GitHub credentials. Private source must be uploaded.",
-    "Analyses expire after 24 hours and belong to the guest browser or signed-in account; export important reports.",
+    "Analyses expire after 24 hours and belong to your account, or to the browser session where sign-in is off; export important reports.",
     "The simulator supports acyclic call paths and sequential fan-out, not arbitrary production behavior.",
     "Measured validation describes only the committed sample and matching CI scenarios, never an uploaded application.",
 ]
+
+
+def signed_out_response():
+    if not os.getenv("CLERK_SECRET_KEY"):
+        return JSONResponse({"error": "Sign-in is not configured on this server.",
+                             "code": "SIGN_IN_UNCONFIGURED"}, 503)
+    return JSONResponse({"error": "Sign in to use CascadeGraph.", "code": "SIGN_IN_REQUIRED"}, 401)
 
 
 class SafetyMiddleware(BaseHTTPMiddleware):
@@ -157,6 +164,8 @@ class SafetyMiddleware(BaseHTTPMiddleware):
                 account = await request.app.state.auth.owner(request)
                 if account:
                     token = await request.app.state.storage.run(store.resolve_account, account, mutation=True)
+                elif sign_in_required():
+                    return signed_out_response()
                 else:
                     token, new = await request.app.state.storage.run(store.resolve_session, token, mutation=True)
             except ValueError:

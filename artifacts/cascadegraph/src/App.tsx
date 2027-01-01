@@ -9,6 +9,8 @@ import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Shell } from '@/components/shell';
 import NotFound from '@/pages/not-found';
+import HomePage from '@/pages/home';
+import { accessFor, signInPath } from '@/lib/access';
 import Overview from '@/pages/overview';
 import SettingsPage from '@/pages/settings';
 import { setOwnAiConnection } from '@workspace/api-client-react';
@@ -24,16 +26,18 @@ import HelpPage from '@/pages/help';
 import { AuthCallbackPage, SignInPage, SignUpPage } from '@/pages/auth';
 import { AUTH_UNAVAILABLE, AuthStateProvider, clearBrowserCookie, useAuthState, type AuthState } from '@/lib/auth-context';
 import { writeSelection } from '@/lib/workspace';
-import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import { Redirect, Route, Switch, useLocation, useSearch, Router as WouterRouter } from 'wouter';
 
 // Without a configured key there is no Clerk app to load. The helper would derive
 // one from the hostname, leaving the workbench stuck on a loading state.
 const configuredClerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
-const clerkPubKey = configuredClerkKey
-  ? publishableKeyFromHost(window.location.hostname, configuredClerkKey)
-  : undefined;
-
 const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+
+// Only Replit's proxied deployment derives the key from the hostname. Elsewhere
+// that would point a production key at a Clerk domain that does not exist.
+const clerkPubKey = configuredClerkKey && clerkProxyUrl
+  ? publishableKeyFromHost(window.location.hostname, configuredClerkKey)
+  : configuredClerkKey || undefined;
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -94,7 +98,7 @@ const clerkAppearance = {
   },
 };
 
-/** Anonymous demo stays public; a signed-in visitor lands on the workspace alias. */
+/** A signed-in visitor lands on the workspace alias; without sign-in "/" is the workbench. */
 function HomeRoute() {
   const { ready, signedIn } = useAuthState();
   if (ready && signedIn) return <Redirect to="/workspace" />;
@@ -150,13 +154,25 @@ function WorkspaceRoutes() {
   );
 }
 
+/** The workbench needs an account whenever sign-in is configured. */
+function Workbench() {
+  const auth = useAuthState();
+  const [location] = useLocation();
+  const search = useSearch();
+  const access = accessFor(auth, location);
+  if (access === 'home') return <HomePage />;
+  if (access === 'sign-in') return <Redirect to={signInPath(basePath, location, search)} replace />;
+  return <WorkspaceRoutes />;
+}
+
 function Router() {
   return (
     <Switch>
       <Route path="/auth/callback" component={AuthCallbackPage} />
       <Route path="/sign-in/*?" component={SignInPage} />
       <Route path="/sign-up/*?" component={SignUpPage} />
-      <Route component={WorkspaceRoutes} />
+      <Route path="/about" component={HomePage} />
+      <Route component={Workbench} />
     </Switch>
   );
 }
@@ -264,7 +280,7 @@ function App() {
       {clerkPubKey ? (
         <ClerkProviderWithRoutes />
       ) : (
-        // No key (local/CI): anonymous workbench only, with an explicit unavailable state.
+        // No key (local/CI): open workbench, with an explicit sign-in unavailable state.
         <QueryClientProvider client={queryClient}>
           <AuthStateProvider value={AUTH_UNAVAILABLE}>
             <AppBody />

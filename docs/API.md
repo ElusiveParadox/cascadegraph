@@ -26,8 +26,9 @@ Base `/api`:
   POST `/v1/agent/connect`, `/v1/agent/poll`, `/v1/agent/results`,
   `/v1/agent/disconnect`.
 
-Anonymous HttpOnly/SameSite-strict cookie ownership applies to every analysis/run
-lookup. Unknown or other-session objects return 404. Mutation origins are checked
+Where sign-in is configured, requests need a verified Clerk session (401
+otherwise). Without it, an anonymous HttpOnly/SameSite-strict cookie identifies the
+browser. Either way, ownership applies to every analysis/run lookup. Unknown or other-session objects return 404. Mutation origins are checked
 against the host; limits may return 413/429. Invalid/unsupported input returns
 422; unavailable dependencies return explicit errors. Responses carry a
 correlation ID and no-store headers; logs never contain source bodies.

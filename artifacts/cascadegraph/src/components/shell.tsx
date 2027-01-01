@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Menu, X, LogIn, LogOut, Settings } from "lucide-react";
+import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Menu, X, LogOut, Settings } from "lucide-react";
 import { useAuthState } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { errorMessage, readSelection, type Selection } from "@/lib/workspace";
@@ -40,7 +40,8 @@ function AccountFooter() {
         </p>
       ) : !auth.ready ? (
         <div className="mx-2.5 my-2 h-4 w-32 animate-pulse rounded bg-sidebar-accent" aria-label="Loading account" />
-      ) : auth.signedIn ? (
+      ) : (
+        // With sign-in on, the shell only renders for a signed-in account.
         <>
           <button type="button" onClick={onSignOut} disabled={pending}
             className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-primary focus-visible:text-sidebar-primary disabled:opacity-60"
@@ -48,13 +49,6 @@ function AccountFooter() {
             <LogOut className="h-4 w-4" />{pending ? "Signing out" : "Sign out"}
           </button>
           {error && <p role="alert" className="px-2.5 pt-1.5 text-sidebar-primary" data-testid="text-sign-out-error">{error}</p>}
-        </>
-      ) : (
-        <>
-          <p className="px-2.5 pb-1.5 font-editorial text-sidebar-foreground/60">Guest session. Sign in to keep work with your account.</p>
-          <Link href="/sign-in" className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-primary focus-visible:text-sidebar-primary" data-testid="link-sign-in">
-            <LogIn className="h-4 w-4" />Sign in
-          </Link>
         </>
       )}
     </div>
