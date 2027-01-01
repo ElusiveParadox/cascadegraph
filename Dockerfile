@@ -4,7 +4,7 @@ WORKDIR /app
 RUN npm install --global pnpm@10.26.1
 COPY . .
 RUN pnpm install --frozen-lockfile --filter "@workspace/cascadegraph..."
-# Optional and public by design; leave unset for guest-only use.
+# Public by design. Turns on sign-in in the frontend; leave unset for local use without accounts.
 ARG VITE_CLERK_PUBLISHABLE_KEY
 ENV VITE_CLERK_PUBLISHABLE_KEY=$VITE_CLERK_PUBLISHABLE_KEY
 RUN PORT=8080 BASE_PATH=/ pnpm --filter @workspace/cascadegraph run build

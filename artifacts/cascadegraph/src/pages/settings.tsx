@@ -20,11 +20,8 @@ function AccountSettings() {
         <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
           {auth.signedIn
             ? "Your analyses belong to this account. To end this session, use Sign out at the bottom of the sidebar."
-            : "You are using a guest session. Guest analyses are separate from account analyses and are not transferred automatically when you sign in."}
+            : "Sign-in is off here, so analyses belong to this browser session."}
         </p>
-        {!auth.signedIn && auth.available && (
-          <Button asChild className="mt-4" size="sm"><Link href="/sign-in" data-testid="link-settings-sign-in">Sign in</Link></Button>
-        )}
         {!auth.available && <p className="mt-3 text-sm text-muted-foreground">Sign-in is unavailable in this environment.</p>}
       </Panel>
       <Panel title="Privacy & API keys">

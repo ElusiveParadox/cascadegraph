@@ -27,8 +27,24 @@ DATABASE_URL=postgresql://user@127.0.0.1:5432/cascadegraph ./scripts/run-local.s
 2. Push this code to your GitHub repository.
 3. At https://render.com choose **New → Blueprint** and select the repository
    and branch. `render.yaml` creates one free Docker web service.
-4. Paste the Neon string when asked for `DATABASE_URL`. The schema is created on
-   first start.
+4. Create an application at https://clerk.com and choose the sign-in methods.
+   From **API keys**, copy the publishable key and the secret key.
+5. Render asks for three values: the Neon string as `DATABASE_URL`, the
+   publishable key as `VITE_CLERK_PUBLISHABLE_KEY` and the secret key as
+   `CLERK_SECRET_KEY`. Enter the secret key only there, never in the repository.
+   The database schema is created on first start.
+
+The publishable key is built into the frontend, so redeploy after changing it.
+
+### Which Clerk keys
+
+Use a **development** instance (`pk_test_` and `sk_test_`) on a free
+`onrender.com` address. A Clerk production instance needs a domain you own and
+can add DNS records to; see
+https://clerk.com/docs/guides/development/deployment/production. A development
+instance is limited to 100 users, shows a development badge, and Clerk does not
+consider it suitable for production workloads. If you later add your own domain,
+switch to production keys; accounts do not carry over.
 
 Free-tier limits, checked December 2026 (confirm current terms with each
 provider):
@@ -63,5 +79,5 @@ sleeps. Set `CASCADEGRAPH_KEEPALIVE_MINUTES` to `0` to turn it off.
 
 - **AI extraction:** each visitor can enter their own OpenAI or OpenRouter key in
   **Settings**. Provider usage may be billed by that provider.
-- **Sign-in:** create a Clerk application and set `VITE_CLERK_PUBLISHABLE_KEY`
-  (used at build time) and `CLERK_SECRET_KEY`. Without both, visitors are guests.
+- **Sign-in on your own machine:** local runs have no accounts unless you set
+  `VITE_CLERK_PUBLISHABLE_KEY` (used at build time) and `CLERK_SECRET_KEY`.

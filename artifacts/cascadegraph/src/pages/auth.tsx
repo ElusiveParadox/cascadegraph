@@ -45,7 +45,7 @@ function AuthFrame({ eyebrow, children }: { eyebrow: string; children: ReactNode
     <div className="grid-paper flex min-h-[100dvh] flex-col bg-background px-4 py-6">
       <div className="mx-auto flex w-full max-w-[1100px] items-center justify-between">
         <Link href="/" className="flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-primary" data-testid="link-auth-home">
-          <ArrowLeft className="h-4 w-4" /> Back to workbench
+          <ArrowLeft className="h-4 w-4" /> Back to home
         </Link>
         <span className="font-display text-[15px]">CascadeGraph</span>
       </div>
@@ -53,9 +53,8 @@ function AuthFrame({ eyebrow, children }: { eyebrow: string; children: ReactNode
         <p className="font-editorial text-[15px] text-muted-foreground">{eyebrow}</p>
         <div className="rise w-full">{children}</div>
         <p className="max-w-[440px] text-center text-xs leading-relaxed text-muted-foreground">
-          Guest analyses are separate from your account and are not transferred
-          automatically. Export any guest reports you want to keep. All analyses
-          retain their 24-hour expiry.
+          Your analyses are saved to your account and expire after 24 hours.
+          Export any report you want to keep.
         </p>
       </div>
     </div>

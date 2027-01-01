@@ -1,9 +1,20 @@
 # Accounts and sidebar authentication
 
-CascadeGraph uses Replit-managed Clerk for email and social authentication.
-Sign in opens the branded `/sign-in` screen; `/sign-up` handles registration.
-Both routes include OAuth callback subpaths. The public `/` remains a guest
-workbench. Signed-in users land at `/workspace`.
+CascadeGraph uses Clerk for email and social authentication. Where sign-in is
+configured, an account is required: signed-out visitors see a public homepage at
+`/` (also at `/about`) and are sent to `/sign-in` from every workbench page.
+`/sign-up` handles registration. Both routes include OAuth callback subpaths.
+Signed-in users land at `/workspace`.
+
+The API enforces the same rule. A request without a valid session gets 401
+`SIGN_IN_REQUIRED`. Health checks, the API description, the published
+validation results, frontend files and the measuring tool's routes (which check
+their own one-time codes and tokens) stay open.
+
+Sign-in is on when `CLERK_SECRET_KEY` is set. `CASCADEGRAPH_REQUIRE_SIGN_IN=1`,
+set by `render.yaml`, also locks the API with 503 `SIGN_IN_UNCONFIGURED` if that
+key is missing, so a misconfigured deployment is not open to everyone. See
+[free hosting](FREE_HOSTING.md) for the keys a deployment needs.
 
 The sign-in and sign-up pages include an explicit GitHub OAuth button, so it
 does not disappear when Clerk's prebuilt component omits that provider. It calls
@@ -11,15 +22,13 @@ the real SDK SSO flow and finishes at `/auth/callback`; failures remain signed
 out with a safe, visible message. This button does not bypass disabled provider
 settings or manufacture a successful login.
 
-Google and GitHub can authenticate when enabled for the Clerk instance. In the workspace
-Auth pane, use Configure → SSO providers → Development to enable both providers.
-Configure Production separately for a published app. Email sign-in is the
+Google and GitHub can authenticate when enabled for the Clerk instance, in the
+Clerk dashboard or, for a Replit-managed instance, the workspace Auth pane. Email sign-in is the
 default. Provider credentials and keys are managed securely, never in source.
 Development and production users are separate.
 
-The sidebar bottom replaces the old API/model/AI diagnostic text with guest
-Sign in or the signed-in name/email and Sign out. The mobile drawer includes
-the same controls and keyboard focus loop.
+The sidebar bottom shows the signed-in name/email and Sign out. The mobile
+drawer includes the same controls and keyboard focus loop.
 
 ## Ownership and sign-out
 
@@ -34,12 +43,11 @@ cannot impersonate account owners. The existing PostgreSQL tables need no DDL
 changes. The same account can retrieve its unexpired records on another device.
 Every analysis, simulation and report lookup remains ownership-scoped.
 
-Guest records are not automatically transferred when signing in. The sign-in
-screen discloses this; export important guest reports first. All analyses still
-expire after 24 hours. Accounts do not add team sharing, roles, or permanent
-history.
+Records made without an account, on a server where sign-in was off, are not
+transferred into one. All analyses still expire after 24 hours. Accounts do not
+add team sharing, roles, or permanent history.
 
-Sign out first expires the guest browser cookie using
+Sign out first expires the browser session cookie using
 `POST /api/v1/auth/sign-out` (204, same-origin), then ends the Clerk session and
 returns to `/`. Query caches are separated by identity and discarded on a
 switch; selected analysis/simulation state is reset. Saved records are not
@@ -47,16 +55,18 @@ deleted. A failure is shown instead of falsely reporting a successful sign-out.
 
 ## Runtime
 
-Replit provisions Clerk keys. They must not be printed or committed.
+Clerk keys come from the deployment's environment (Replit provisions them for a
+Replit-managed instance). The secret key must not be printed or committed.
 `/api/__clerk` is the production-only Frontend API proxy on the existing Python
 server; no duplicate Express service is used. It forwards canonical managed
 headers to a constant upstream, preserves raw response bytes and duplicate
 cookies, and supplies Content-Length for the deployment edge. Request size,
 response size, admission, network I/O and whole-operation duration are bounded.
-Development calls Clerk directly. Never manually set the managed proxy URL.
+Development and other hosts call Clerk directly. Never manually set the managed
+proxy URL.
 
-Without auth keys in an isolated local/CI environment, the guest workbench
-continues to work and account controls explicitly state that sign-in is
+Without auth keys in an isolated local/CI environment, the workbench is open
+without accounts and account controls explicitly state that sign-in is
 unavailable. This is not a fake authenticated state.
 
 ## Password storage and verification

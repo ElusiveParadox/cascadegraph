@@ -33,6 +33,12 @@ def public_origin(request):
     return f"{proto}://{host}"
 
 
+def sign_in_required():
+    # A configured secret turns accounts on. Deployments also set the flag, so a
+    # missing key locks the API instead of silently opening it to everyone.
+    return bool(os.getenv("CLERK_SECRET_KEY")) or os.getenv("CASCADEGRAPH_REQUIRE_SIGN_IN") == "1"
+
+
 class AuthVerifier:
     def __init__(self):
         self.client = httpx.AsyncClient(timeout=3, limits=httpx.Limits(max_connections=4))
@@ -95,7 +101,7 @@ class AuthVerifier:
 
     async def owner(self, request):
         token = request.cookies.get("__session")
-        # Without Clerk every visitor is a guest. Browsers share localhost cookies
+        # Without Clerk there are no accounts. Browsers share localhost cookies
         # across ports, so another app's __session must not break this one.
         if not token or not os.getenv("CLERK_SECRET_KEY"):
             return None
