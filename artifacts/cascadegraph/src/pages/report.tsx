@@ -14,6 +14,8 @@ export default function ReportPage() {
   const r = q.data;
   if (!r) return null;
   const a = r.analysis;
+  // Security results are shown in the Security tab; the download keeps the full analysis.
+  const findings = a.findings.filter((f) => f.category !== "security");
   const download = () => {
     const blob = new Blob([JSON.stringify(r, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -41,7 +43,7 @@ export default function ReportPage() {
             </tr>))}</tbody></table></div> : <p className="text-sm text-muted-foreground">No policies extracted.</p>}
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Findings">{a.findings.length ? <ul className="space-y-2">{a.findings.map((f, i) => <li key={i} className="text-sm"><Tag tone={severityTone(f.severity)}>{f.severity}</Tag> <span className="font-medium">{f.title}</span><div className="text-xs text-muted-foreground">{f.detail}</div></li>)}</ul> : <p className="text-sm text-muted-foreground">None.</p>}</Panel>
+        <Panel title="Findings">{findings.length ? <ul className="space-y-2">{findings.map((f, i) => <li key={i} className="text-sm"><Tag tone={severityTone(f.severity)}>{f.severity}</Tag> <span className="font-medium">{f.title}</span><div className="text-xs text-muted-foreground">{f.detail}</div></li>)}</ul> : <p className="text-sm text-muted-foreground">None.</p>}</Panel>
         <Panel title="Graph"><dl><KV k="Services">{a.nodes.length}</KV><KV k="Edges">{a.edges.length}</KV><KV k="Confirmed edges">{a.edges.filter((e) => e.confirmed).length}</KV><KV k="Files analyzed">{a.file_count}</KV></dl></Panel>
       </div>
       <Panel title="Simulations" meta={r.simulations.length}>

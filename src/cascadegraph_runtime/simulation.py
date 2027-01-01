@@ -43,7 +43,9 @@ def eligible(policy, outcome):
     ) and (policy.allowed_methods is None or "GET" in policy.allowed_methods)
 
 
-def simulate(analysis: Analysis, scenario: Scenario, candidate=False) -> dict:
+def simulate(analysis: Analysis, scenario: Scenario, candidate=False, injected=None) -> dict:
+    """`injected` is (kind, service, delay_ms): one fault at a named service, as the
+    measuring tool applies it, used only to compare a measurement with the model."""
     nodes = {n.id for n in analysis.nodes}
     if not nodes or not analysis.edges:
         raise InputError("Simulation requires services and evidence-backed call edges")
@@ -67,7 +69,8 @@ def simulate(analysis: Analysis, scenario: Scenario, candidate=False) -> dict:
                 p.backoff.delay_ms = scenario.candidate_backoff_ms
                 p.backoff.jitter_ms = scenario.candidate_jitter_ms
         adjacency[edge.source].append(edge)
-    roots = nodes - {e.target for e in analysis.edges}
+    # Services with no calls at all, such as a database nobody calls over HTTP, are not roots.
+    roots = {e.source for e in analysis.edges} - {e.target for e in analysis.edges}
     entry = scenario.entry_service or (next(iter(roots)) if len(roots) == 1 else None)
     if entry not in nodes:
         raise InputError("Choose an entry service for this topology")
@@ -84,6 +87,12 @@ def simulate(analysis: Analysis, scenario: Scenario, candidate=False) -> dict:
         visiting.remove(node)
         visited.add(node)
     visit(entry)
+    # A hanging call must outlast every timeout applied to it, including ones read
+    # from the code, or the "timeout" mode would inject no timeouts at all.
+    longest_timeout = {n: scenario.per_attempt_timeout_ms for n in nodes}
+    for edge in analysis.edges:
+        for pid in edge.policy_ids:
+            longest_timeout[edge.target] = max(longest_timeout[edge.target], policies[pid].per_attempt_timeout_ms or 0)
     heap, seq = [], itertools.count()
     clock, events = 0.0, 0
     metrics = {n: dict(service_id=n, attempts=0, retries=0, failures=0, peak_concurrency=0, peak_queue=0,
@@ -143,9 +152,16 @@ def simulate(analysis: Analysis, scenario: Scenario, candidate=False) -> dict:
             if terminal and scenario.mode == "latency":
                 delay += scenario.fault_latency_ms
             if terminal and scenario.mode == "timeout":
-                delay += max(scenario.fault_latency_ms, scenario.per_attempt_timeout_ms * 2)
+                delay += max(scenario.fault_latency_ms, longest_timeout[service] * 2)
+
+            if injected and injected[:2] == ("delay", service):
+                delay += injected[2]
 
             def processed():
+                if injected and injected[:2] == ("error", service):
+                    # The caller gets 503 and the service makes none of its own calls.
+                    finish("503")
+                    return
                 if terminal:
                     fail = (
                         scenario.mode == "intermittent"

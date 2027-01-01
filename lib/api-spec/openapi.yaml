@@ -205,6 +205,80 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Simulation" }
         "503": { $ref: "#/components/responses/StorageFailure" }
+  /v1/analyses/{analysisId}/measurement-code:
+    parameters:
+      - { name: analysisId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: createMeasurementCode
+      tags: [measurement]
+      summary: Create a one-time code for the user-run measuring tool
+      responses:
+        "201": { description: "The code, shown once", content: { application/json: { schema: { $ref: "#/components/schemas/MeasurementCode" } } } }
+  /v1/analyses/{analysisId}/test-runs:
+    parameters:
+      - { name: analysisId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: createTestRun
+      tags: [measurement]
+      summary: Queue a test for the connected tool
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/TestRequest" } } }
+      responses:
+        "202": { description: Queued, content: { application/json: { schema: { $ref: "#/components/schemas/TestJob" } } } }
+        "409": { description: "No tool is connected, or a test is already running" }
+  /v1/analyses/{analysisId}/agent:
+    parameters:
+      - { name: analysisId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: disconnectAgent
+      tags: [measurement]
+      summary: End the connection to the tool
+      responses:
+        "204": { description: Disconnected }
+  /v1/agent/connect:
+    post:
+      operationId: connectAgent
+      tags: [measurement]
+      summary: Exchange the one-time code for a connection token
+      description: "Sent as Authorization: Bearer <code>. No session cookie."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AgentHello" } } }
+      responses:
+        "201": { description: Connected, content: { application/json: { schema: { $ref: "#/components/schemas/AgentConnection" } } } }
+        "401": { description: "Code is wrong, used or expired" }
+  /v1/agent/poll:
+    post:
+      operationId: pollAgent
+      tags: [measurement]
+      summary: Ask for the next test
+      description: "Sent as Authorization: Bearer <token>."
+      responses:
+        "200": { description: The queued test or null, content: { application/json: { schema: { $ref: "#/components/schemas/AgentWork" } } } }
+        "401": { description: The connection has ended }
+  /v1/agent/results:
+    post:
+      operationId: submitResult
+      tags: [measurement]
+      summary: Receive the numbers from one test
+      description: "Sent as Authorization: Bearer <token>."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/JobResult" } } }
+      responses:
+        "201": { description: Stored }
+        "401": { description: The connection has ended }
+        "409": { description: This test is no longer waiting for results }
+  /v1/agent/disconnect:
+    post:
+      operationId: endAgent
+      tags: [measurement]
+      summary: The tool ends its own connection
+      description: "Sent as Authorization: Bearer <token>."
+      responses:
+        "204": { description: Disconnected }
+        "401": { description: The connection has already ended }
   /v1/simulations/{simulationId}:
     parameters:
       - { name: simulationId, in: path, required: true, schema: { type: string } }
@@ -407,6 +481,8 @@ components:
         severity: { type: string }
         title: { type: string }
         detail: { type: string }
+        category: { type: string, enum: [analysis, security] }
+        evidence: { type: array, items: { $ref: "#/components/schemas/Evidence" } }
     AnalysisSummary:
       type: object
       required: [id, name, source_type, status, created_at, expires_at, file_count, service_count, policy_count]
@@ -438,6 +514,172 @@ components:
             findings: { type: array, items: { $ref: "#/components/schemas/Finding" } }
             stages: { type: array, items: { type: string } }
             assumptions: { type: array, items: { type: string } }
+            user_measurement:
+              anyOf:
+                - { $ref: "#/components/schemas/UserMeasurement" }
+                - { type: "null" }
+            agent:
+              anyOf:
+                - { $ref: "#/components/schemas/Agent" }
+                - { type: "null" }
+            stress_runs: { type: array, items: { $ref: "#/components/schemas/StressRun" } }
+    MeasurementCode:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code: { type: string }
+        expires_at: { type: string }
+    MeasuredCall:
+      type: object
+      required: [caller, target, attempts]
+      properties:
+        caller: { type: string }
+        target: { type: string }
+        attempts: { type: array, items: { type: integer } }
+    MeasuredScenario:
+      type: object
+      required: [fault, statuses, durations_ms, calls]
+      properties:
+        fault: { type: string, enum: [none, error, delay] }
+        target: { type: ["string", "null"] }
+        delay_ms: { type: ["integer", "null"] }
+        statuses: { type: array, items: { type: integer } }
+        durations_ms: { type: array, items: { type: integer } }
+        calls: { type: array, items: { $ref: "#/components/schemas/MeasuredCall" } }
+        predicted:
+          anyOf:
+            - { type: object, additionalProperties: { type: number } }
+            - { type: "null" }
+    MeasurementUpload:
+      type: object
+      required: [schema_version, tool_version, entry_service, requests_per_scenario, scenarios]
+      properties:
+        schema_version: { type: integer }
+        tool_version: { type: string }
+        entry_service: { type: string }
+        requests_per_scenario: { type: integer, minimum: 1, maximum: 20 }
+        scenarios: { type: array, items: { $ref: "#/components/schemas/MeasuredScenario" } }
+    UserMeasurement:
+      type: object
+      required: [received_at, tool_version, entry_service, requests_per_scenario, scenarios]
+      properties:
+        received_at: { type: string }
+        tool_version: { type: string }
+        entry_service: { type: string }
+        requests_per_scenario: { type: integer }
+        scenarios: { type: array, items: { $ref: "#/components/schemas/MeasuredScenario" } }
+        prediction_unavailable: { type: ["string", "null"] }
+    TestRequest:
+      type: object
+      required: [kind, requests]
+      properties:
+        kind: { type: string, enum: [retries, stress] }
+        requests: { type: integer, minimum: 1, maximum: 1000 }
+        concurrency: { type: integer, minimum: 1, maximum: 50 }
+        fault: { type: string, enum: [none, error, delay] }
+        target: { type: ["string", "null"] }
+        delay_ms: { type: ["integer", "null"], minimum: 1, maximum: 10000 }
+    TestJob:
+      allOf:
+        - { $ref: "#/components/schemas/TestRequest" }
+        - type: object
+          required: [id, status, created_at]
+          properties:
+            id: { type: string }
+            status: { type: string, enum: [queued, running] }
+            created_at: { type: string }
+            started_at: { type: ["string", "null"] }
+    Agent:
+      type: object
+      required: [expires_at, tool_version, entry_service, targets]
+      properties:
+        expires_at: { type: string }
+        last_seen: { type: ["string", "null"] }
+        tool_version: { type: string }
+        entry_service: { type: string }
+        targets: { type: array, items: { type: string } }
+        job:
+          anyOf:
+            - { $ref: "#/components/schemas/TestJob" }
+            - { type: "null" }
+        last_error: { type: ["string", "null"] }
+    AgentHello:
+      type: object
+      required: [tool_version, entry_service, targets]
+      properties:
+        tool_version: { type: string }
+        entry_service: { type: string }
+        targets: { type: array, items: { type: string }, minItems: 1, maxItems: 8 }
+    AgentConnection:
+      type: object
+      required: [token, expires_at]
+      properties:
+        token: { type: string }
+        expires_at: { type: string }
+    AgentWork:
+      type: object
+      required: [job]
+      properties:
+        job:
+          anyOf:
+            - { $ref: "#/components/schemas/TestJob" }
+            - { type: "null" }
+    StatusCount:
+      type: object
+      required: [status, count]
+      properties:
+        status: { type: integer }
+        count: { type: integer }
+    StressCall:
+      type: object
+      required: [caller, target, total]
+      properties:
+        caller: { type: string }
+        target: { type: string }
+        total: { type: integer }
+    StressUpload:
+      type: object
+      required: [requests, elapsed_ms, p50_ms, p95_ms, p99_ms, max_ms, statuses, calls]
+      properties:
+        requests: { type: integer, minimum: 1, maximum: 1000 }
+        elapsed_ms: { type: integer }
+        p50_ms: { type: integer }
+        p95_ms: { type: integer }
+        p99_ms: { type: integer }
+        max_ms: { type: integer }
+        statuses: { type: array, items: { $ref: "#/components/schemas/StatusCount" } }
+        calls: { type: array, items: { $ref: "#/components/schemas/StressCall" } }
+    StressRun:
+      allOf:
+        - { $ref: "#/components/schemas/StressUpload" }
+        - type: object
+          required: [received_at, entry_service, planned_requests, concurrency, fault]
+          properties:
+            received_at: { type: string }
+            entry_service: { type: string }
+            planned_requests: { type: integer }
+            concurrency: { type: integer }
+            fault: { type: string, enum: [none, error, delay] }
+            target: { type: ["string", "null"] }
+            delay_ms: { type: ["integer", "null"] }
+            predicted:
+              anyOf:
+                - { type: object, additionalProperties: { type: number } }
+                - { type: "null" }
+    JobResult:
+      type: object
+      required: [job_id]
+      properties:
+        job_id: { type: string }
+        retries:
+          anyOf:
+            - { $ref: "#/components/schemas/MeasurementUpload" }
+            - { type: "null" }
+        stress:
+          anyOf:
+            - { $ref: "#/components/schemas/StressUpload" }
+            - { type: "null" }
+        error: { type: ["string", "null"], maxLength: 300 }
     PolicyConfirmation:
       type: object
       required: [max_total_attempts, note]

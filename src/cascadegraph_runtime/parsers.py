@@ -2,6 +2,7 @@
 
 import ast
 import re
+from collections import Counter
 
 import yaml
 
@@ -39,11 +40,15 @@ def duration_ms(value):
     return float(match[1]) * {"ms": 1, "s": 1000, "m": 60000}[match[2]]
 
 
-def python_policies(path: str, text: str) -> list[Policy]:
-    try:
-        tree = ast.parse(text)
-    except (SyntaxError, RecursionError) as exc:
-        raise InputError(f"Invalid or too deeply nested Python: {path}") from exc
+URLLIB3_RETRY = {"urllib3.util.retry.Retry", "urllib3.util.Retry", "urllib3.Retry"}
+
+
+def policy_id(path: str, node: ast.AST, canonical: str) -> str:
+    return digest(f"{path}:{node.lineno}:{canonical}")[:24]
+
+
+def _namer(tree: ast.AST):
+    """Resolve names and attributes to the imported dotted path."""
     imports = {}
     for n in ast.walk(tree):
         if isinstance(n, ast.ImportFrom):
@@ -60,6 +65,137 @@ def python_policies(path: str, text: str) -> list[Policy]:
             return name(n.value) + "." + n.attr
         return ""
 
+    return name
+
+
+def client_calls(path: str, text: str, variable: str, url: str) -> list[tuple[int, int, list[str]]]:
+    """HTTP client calls to the address held in environment ``variable``.
+
+    Each result is (first line, last line, ids of the retry policies that visibly
+    wrap the call, outermost first). The list of ids is empty when there is no
+    such policy or the wrapping cannot be told from this file.
+    """
+    tree = ast.parse(text)
+    name = _namer(tree)
+    nodes = list(ast.walk(tree))
+    parents = {child: parent for parent in nodes for child in ast.iter_child_nodes(parent)}
+    functions = (ast.FunctionDef, ast.AsyncFunctionDef)
+    # Only names bound exactly once are followed; anything reassigned is ambiguous.
+    stores = Counter(n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+    stores.update(n.arg for n in nodes if isinstance(n, ast.arg))
+    assigned = {}
+    for n in nodes:
+        if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None:
+            for target in n.targets if isinstance(n, ast.Assign) else [n.target]:
+                if isinstance(target, ast.Name) and stores[target.id] == 1:
+                    assigned[target.id] = n.value
+
+    def from_variable(n, seen=frozenset()):
+        """Whether the expression starts with the configured address."""
+        if isinstance(n, ast.JoinedStr) and n.values and isinstance(n.values[0], ast.FormattedValue):
+            return from_variable(n.values[0].value, seen)
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            return from_variable(n.left, seen)
+        if isinstance(n, ast.Name):
+            return n.id in assigned and n.id not in seen and from_variable(assigned[n.id], seen | {n.id})
+        if isinstance(n, ast.Subscript):
+            return name(n.value) == "os.environ" and literal(n.slice) == variable
+        if isinstance(n, ast.Call):
+            if isinstance(n.func, ast.Attribute) and n.func.attr == "rstrip":
+                return from_variable(n.func.value, seen)
+            return name(n.func) in {"os.getenv", "os.environ.get"} and bool(n.args) and literal(n.args[0]) == variable
+        return False
+
+    def is_client(receiver, call):
+        if name(receiver) in {"requests", "httpx"}:
+            return True
+        if not isinstance(receiver, ast.Name):
+            return False
+        made = assigned.get(receiver.id)
+        node = call
+        while node := parents.get(node):
+            if isinstance(node, (ast.With, ast.AsyncWith)):
+                for item in node.items:
+                    if isinstance(item.optional_vars, ast.Name) and item.optional_vars.id == receiver.id:
+                        made = item.context_expr
+        return isinstance(made, ast.Call) and name(made.func) in {"requests.Session", "httpx.Client", "httpx.AsyncClient"}
+
+    def is_retry(decorator):
+        return name(decorator.func if isinstance(decorator, ast.Call) else decorator) == "tenacity.retry"
+
+    def adapter_policy(call):
+        """The urllib3 policy of a session adapter mounted for this address."""
+        receiver = call.func.value
+        if not isinstance(receiver, ast.Name) or call.func.attr != "get":
+            return None
+        mounts = []
+        for n in nodes:
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "mount"
+                    and isinstance(n.func.value, ast.Name) and n.func.value.id == receiver.id and len(n.args) == 2):
+                prefix = literal(n.args[0])
+                if isinstance(prefix, str) and url.startswith(prefix):
+                    mounts.append((len(prefix), n.args[1]))
+        if not mounts:
+            return None
+        adapter = max(mounts, key=lambda m: m[0])[1]
+        if isinstance(adapter, ast.Name):
+            adapter = assigned.get(adapter.id)
+        if not isinstance(adapter, ast.Call):
+            return None
+        for kw in adapter.keywords:
+            if kw.arg == "max_retries":
+                value = assigned.get(kw.value.id) if isinstance(kw.value, ast.Name) else kw.value
+                if isinstance(value, ast.Call) and name(value.func) in URLLIB3_RETRY:
+                    return policy_id(path, value, name(value.func))
+        return None
+
+    def wrappers(call):
+        found, enclosing, looped = [], [], False
+        node = call
+        while node := parents.get(node):
+            if isinstance(node, functions):
+                enclosing.append(node)
+            looped = looped or isinstance(node, (ast.For, ast.AsyncFor, ast.While))
+        if looped:
+            return []  # the loop may itself retry
+        for function in reversed(enclosing):
+            for decorator in function.decorator_list:
+                if is_retry(decorator):
+                    if not isinstance(decorator, ast.Call):
+                        return []  # bare @retry is not extracted as a policy
+                    found.append(policy_id(path, decorator, "tenacity.retry"))
+        inner = {f.name for f in enclosing}
+        for other in nodes:
+            if isinstance(other, functions) and other not in enclosing and any(map(is_retry, other.decorator_list)):
+                if any(isinstance(n, ast.Name) and n.id in inner for n in ast.walk(other)):
+                    return []  # an outer retry reaches this call indirectly
+        adapter = adapter_policy(call)
+        return found + [adapter] if adapter else found
+
+    sites = []
+    for call in nodes:
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+            continue
+        method = call.func.attr
+        if method not in {"get", "post", "put", "patch", "delete", "head", "request"}:
+            continue
+        direct = (method in {"get", "post", "request"} and call.args and isinstance(call.args[0], ast.Subscript)
+                  and from_variable(call.args[0]))
+        position = 1 if method == "request" else 0
+        target = next((kw.value for kw in call.keywords if kw.arg == "url"),
+                      call.args[position] if len(call.args) > position else None)
+        if direct or (target is not None and from_variable(target) and is_client(call.func.value, call)):
+            sites.append((call.lineno, call.end_lineno, wrappers(call)))
+    return sorted(sites)
+
+
+def python_policies(path: str, text: str) -> list[Policy]:
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, RecursionError) as exc:
+        raise InputError(f"Invalid or too deeply nested Python: {path}") from exc
+    name = _namer(tree)
+
     parents = {child: parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
     policies = []
     for node in ast.walk(tree):
@@ -68,7 +204,7 @@ def python_policies(path: str, text: str) -> list[Policy]:
         canonical = name(node.func)
         framework = (
             "tenacity" if canonical == "tenacity.retry"
-            else "urllib3" if canonical in {"urllib3.util.retry.Retry", "urllib3.util.Retry", "urllib3.Retry"}
+            else "urllib3" if canonical in URLLIB3_RETRY
             else None
         )
         if not framework:
@@ -78,7 +214,7 @@ def python_policies(path: str, text: str) -> list[Policy]:
         if isinstance(owner, ast.Assign) and isinstance(owner.targets[0], ast.Name):
             symbol = owner.targets[0].id
         p = Policy(
-            id=digest(f"{path}:{node.lineno}:{canonical}")[:24],
+            id=policy_id(path, node, canonical),
             framework=framework, symbol=symbol or f"line_{node.lineno}",
             source_semantics="total_attempts" if framework == "tenacity" else "retries_after_initial",
             evidence=[ev_node(path, text, node)],
@@ -226,12 +362,14 @@ def istio_policies(path: str, text: str) -> list[Policy]:
     return policies
 
 
-def yaml_service_evidence(path: str, text: str, service: str) -> Evidence:
+def yaml_service_evidence(path: str, text: str, service: str, shown: str | None = None) -> Evidence:
+    """Locate a service in the submitted text; excerpt from ``shown`` when secrets are hidden there."""
     node = yaml.compose(text, Loader=yaml.SafeLoader)
     if isinstance(node, yaml.MappingNode):
         for key, value in node.value:
             if key.value == "services" and isinstance(value, yaml.MappingNode):
                 for sk, sv in value.value:
                     if sk.value == service:
-                        return evidence(path, text, sk.start_mark.line + 1, sv.end_mark.line)
-    return evidence(path, text)
+                        found = evidence(path, shown or text, sk.start_mark.line + 1, sv.end_mark.line)
+                        return found.model_copy(update={"sha256": digest(text)})
+    return evidence(path, shown or text).model_copy(update={"sha256": digest(text)})

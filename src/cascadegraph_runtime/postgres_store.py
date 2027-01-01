@@ -95,6 +95,19 @@ async def get_analysis(db, owner, aid):
     return row[0] if row else None
 
 
+async def update_analysis(db, aid, change, *args):
+    row = await (await db.execute(
+        "SELECT data FROM cg_analyses WHERE id=%s AND expires_at > CURRENT_TIMESTAMP FOR UPDATE", (aid,),
+    )).fetchone()
+    if not row:
+        return None
+    data = row[0]
+    result, write = change(data, *args)
+    if write:
+        await db.execute("UPDATE cg_analyses SET data=%s WHERE id=%s", (Jsonb(data), aid))
+    return result
+
+
 async def list_analyses(db, owner):
     rows = await (await db.execute(
         """SELECT data FROM cg_analyses WHERE owner=%s AND expires_at > CURRENT_TIMESTAMP

@@ -142,6 +142,23 @@ def get_analysis(owner, aid):
         return json.loads(row["data"]) if row else None
 
 
+def update_analysis(aid, change, *args):
+    """Read, change and write one analysis in one transaction.
+
+    `change(data, *args)` returns (result, write). It must be a module-level
+    function, because storage may run it in another process.
+    """
+    with database() as db:
+        row = db.execute("SELECT data FROM analyses WHERE id=?", (aid,)).fetchone()
+        if not row:
+            return None
+        data = json.loads(row["data"])
+        result, write = change(data, *args)
+        if write:
+            db.execute("UPDATE analyses SET data=? WHERE id=?", (json.dumps(data), aid))
+        return result
+
+
 def list_analyses(owner):
     with database() as db:
         return [json.loads(r["data"]) for r in db.execute("SELECT data FROM analyses WHERE owner=? ORDER BY rowid DESC", (owner,))]

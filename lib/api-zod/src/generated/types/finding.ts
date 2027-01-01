@@ -5,9 +5,13 @@
  * Source-backed retry analysis and deterministic simulation.
  * OpenAPI spec version: 1.0.0
  */
+import type { Evidence } from './evidence';
+import type { FindingCategory } from './findingCategory';
 
 export interface Finding {
   severity: string;
   title: string;
   detail: string;
+  category?: FindingCategory;
+  evidence?: Evidence[];
 }

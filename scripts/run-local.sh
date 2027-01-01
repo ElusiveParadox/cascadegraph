@@ -9,6 +9,9 @@ export PORT="${PORT:-8000}"
 export HOST="${HOST:-127.0.0.1}"
 
 pnpm_() { npx --yes pnpm@10.26.1 "$@"; }
+# Python 3.13+ skips .pth files that macOS has flagged hidden, which can happen to
+# .venv in an iCloud-synced folder. Point at the source so startup does not need one.
+export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 uv sync --frozen
 pnpm_ install --frozen-lockfile
 BASE_PATH=/ pnpm_ --filter @workspace/cascadegraph run build

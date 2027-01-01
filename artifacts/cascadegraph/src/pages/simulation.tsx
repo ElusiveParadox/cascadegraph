@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WithAnalysis } from "@/components/analysis-loader";
-import { ErrorPanel, PageHeader, Panel, Tag } from "@/components/common";
+import { EmptyState, ErrorPanel, PageHeader, Panel, Tag } from "@/components/common";
 import { fmtDate, fmtNum, writeSelection } from "@/lib/workspace";
 
 type NumField = { key: keyof Scenario; label: string; min: number; max: number; step?: number; unit?: string; hint?: string; int?: boolean };
@@ -24,7 +24,7 @@ const FIELDS: { group: string; fields: NumField[] }[] = [
     { key: "failure_rate", label: "Failure rate", min: 0, max: 1, step: 0.01, hint: "0–1 probability" },
   ] },
   { group: "Timeouts", fields: [
-    { key: "per_attempt_timeout_ms", label: "Per-attempt timeout", min: 1, max: 10000, unit: "ms", int: true },
+    { key: "per_attempt_timeout_ms", label: "Per-attempt timeout", min: 1, max: 10000, unit: "ms", int: true, hint: "1–10000, for calls with no timeout in code" },
     { key: "deadline_ms", label: "Request deadline", min: 1, max: 60000, unit: "ms", int: true },
   ] },
 ];
@@ -34,8 +34,8 @@ const CANDIDATE: NumField[] = [
 ];
 const MODE_HELP: Record<string, string> = {
   healthy: "No injected faults; measures baseline retry overhead.",
-  latency: "Adds fault latency to calls; timeouts may convert slowness into retries.",
-  timeout: "Calls hang past their timeout.",
+  latency: "Adds fault latency to services that call no other service; timeouts may turn slowness into retries.",
+  timeout: "Services that call no other service hang past the callers' timeouts.",
   intermittent: "Independent failures at the given rate.",
   correlated: "Failures cluster in time, like a dependency brownout.",
 };
@@ -86,7 +86,7 @@ function SimForm({ analysis }: { analysis: Analysis }) {
   );
   const unconfirmed = analysis.policies.filter((p) => !p.confirmed).length;
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (ok) submit(); }} className="space-y-4">
+    <form noValidate onSubmit={(e) => { e.preventDefault(); if (ok) submit(); }} className="space-y-4">
       <Panel title="Scenario">
         <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr_1fr]">
           <label className="block text-xs font-medium">Name<Input value={v.name} maxLength={80} onChange={(e) => set("name", e.target.value)} className="mt-1" data-testid="input-name" />
@@ -96,7 +96,7 @@ function SimForm({ analysis }: { analysis: Analysis }) {
               <SelectContent>{Object.values(ScenarioMode).map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}</SelectContent></Select></div>
           <div className="text-xs font-medium">Entry service
             <Select value={entry} onValueChange={setEntry}><SelectTrigger className="mt-1" data-testid="select-entry"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="auto">auto (graph root)</SelectItem>{analysis.nodes.map((n) => <SelectItem key={n.id} value={n.id}>{n.name}</SelectItem>)}</SelectContent></Select></div>
+              <SelectContent><SelectItem value="auto">auto (graph root)</SelectItem>{analysis.nodes.filter((n) => analysis.edges.some((e) => e.source === n.id)).map((n) => <SelectItem key={n.id} value={n.id}>{n.name}</SelectItem>)}</SelectContent></Select></div>
           <div className="flex items-end gap-1">
             <div className="flex-1">{field({ key: "seed", label: "Seed", min: 0, max: 2147483647, int: true })}</div>
             <Button type="button" variant="ghost" size="icon" className="mb-5" aria-label="Random seed" data-testid="button-random-seed" onClick={() => set("seed", String(Math.floor(Math.random() * 2147483647)))}><Dices className="h-4 w-4" /></Button>
@@ -126,6 +126,23 @@ function SimForm({ analysis }: { analysis: Analysis }) {
   );
 }
 
+/** Explains what the simulator is missing instead of letting a run be rejected. */
+function CannotSimulate({ analysis }: { analysis: Analysis }) {
+  const unbound = analysis.edges.filter((e) => !e.policy_ids.length);
+  const services = analysis.nodes.length;
+  return (
+    <div data-testid="status-cannot-simulate">
+      <EmptyState title="This analysis can't be simulated yet" action={<Button asChild variant="outline"><Link href="/" data-testid="link-try-sample">Try the sample instead</Link></Button>}>
+        {analysis.edges.length
+          ? `No retry policy is attached to: ${unbound.map((e) => `${e.source} → ${e.target}`).join(", ")}. `
+          : `The simulator follows retries on calls from one service to another. This analysis has ${services} ${services === 1 ? "service" : "services"} and no calls between them. `}
+        {services < 2 && "Your Compose file needs at least two services. "}
+        Add a cascadegraph.yaml that lists each call, with the caller's retry function under policy_symbols, then analyze again.
+      </EmptyState>
+    </div>
+  );
+}
+
 function History({ analysisId }: { analysisId: string }) {
   const r = useGetReport(analysisId, { query: { enabled: !!analysisId, queryKey: getGetReportQueryKey(analysisId) } });
   if (r.isLoading) return <div className="text-xs text-muted-foreground">Loading previous runs…</div>;
@@ -150,7 +167,7 @@ export default function SimulationPage() {
           Discrete-event simulation of <Link href={`/analyses/${a.id}`} className="font-medium text-foreground underline-offset-2 hover:underline">{a.name}</Link>. Bounded and synchronous: results return with the request.
         </PageHeader>
         <div className="grid gap-4 xl:grid-cols-[1fr_320px]">
-          <SimForm analysis={a} />
+          {a.edges.length && a.edges.every((e) => e.policy_ids.length) ? <SimForm analysis={a} /> : <CannotSimulate analysis={a} />}
           <Panel title="Previous runs" className="xl:self-start"><History analysisId={a.id} /></Panel>
         </div>
       </>

@@ -1,17 +1,18 @@
 """Orchestration of bounded parsers and provenance-preserving graph binding."""
 
-import ast
 import posixpath
 import time
 import uuid
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 from urllib.parse import urlparse
 
 from .ai import extract_custom_loop
 from .models import Analysis, DependencyEdge, Finding, ServiceNode
-from .parsers import evidence, istio_policies, python_policies, yaml_service_evidence
+from .parsers import client_calls, evidence, istio_policies, python_policies, yaml_service_evidence
 from .security import InputError, digest, safe_yaml
+from .security_checks import is_compose, scan_compose
 
 
 def utcnow() -> str:
@@ -36,7 +37,29 @@ def refresh_policy_findings(a: Analysis) -> None:
             add_finding(a, "Multiple attempts configured",
                         f"{qualifier} {policy.symbol} permits up to {policy.max_total_attempts} total attempts; amplification depends on eligibility, deadlines and topology.",
                         "info")
-    a.status = "partial" if any(f.severity in {"warning", "error"} for f in a.findings) else "succeeded"
+    incomplete = any(f.severity in {"warning", "error"} and f.category == "analysis" for f in a.findings)
+    a.status = "partial" if incomplete else "succeeded"
+
+
+def bind_inferred_edges(a: Analysis, wrapping: dict[str, list[list[str]]]) -> None:
+    """Attach retry policies only where the code leaves one reading.
+
+    Every call on the edge must sit inside the same policies, and no policy may
+    wrap calls on a second edge. Otherwise the user declares the binding.
+    """
+    policies = {p.id: p for p in a.policies}
+    edges_using = Counter(i for sites in wrapping.values() for i in {i for site in sites for i in site})
+    for edge in a.edges:
+        sites = wrapping.get(edge.id, [[]])
+        ids = sites[0]
+        if ids and all(site == ids for site in sites) and all(
+            i in policies and policies[i].service_id == edge.source and edges_using[i] == 1 for i in ids
+        ):
+            edge.policy_ids = list(ids)
+            for i in ids:
+                policies[i].edge_id = edge.id
+        else:
+            add_finding(a, "Policy binding needs declaration", f"{edge.source} → {edge.target} is inferred; add cascadegraph.yaml policy_symbols to bind the retry call boundary.")
 
 
 async def analyze(files: dict[str, str], name: str, source_type: str, use_ai=False, provider=None) -> Analysis:
@@ -53,6 +76,11 @@ async def analyze(files: dict[str, str], name: str, source_type: str, use_ai=Fal
         ],
     )
     compose_paths = [p for p in files if PurePosixPath(p).name in {"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"}]
+    shown = {}
+    for path, text in sorted(files.items()):
+        if is_compose(path):
+            problems, shown[path] = scan_compose(path, text)
+            a.findings.extend(Finding(category="security", **problem) for problem in problems)
     services = {}
     contexts = {}
     compose_source = None
@@ -70,7 +98,7 @@ async def analyze(files: dict[str, str], name: str, source_type: str, use_ai=Fal
                 if not isinstance(dep, (dict, list)):
                     raise InputError("Unsupported depends_on shape")
                 a.nodes.append(ServiceNode(id=key, name=key, startup_dependencies=list(dep),
-                    evidence=[yaml_service_evidence(compose_source, files[compose_source], key)]))
+                    evidence=[yaml_service_evidence(compose_source, files[compose_source], key, shown[compose_source])]))
                 build = service.get("build", key)
                 relative = build.get("context", key) if isinstance(build, dict) else str(build)
                 if not isinstance(relative, str) or "://" in relative or relative.startswith("/"):
@@ -86,6 +114,8 @@ async def analyze(files: dict[str, str], name: str, source_type: str, use_ai=Fal
     else:
         add_finding(a, "Select one Compose file", "No Compose file found." if not compose_paths else "Multiple Compose files are ambiguous; upload a single supported application.", "error")
     a.stages.append("Compose services parsed")
+    if shown:
+        a.stages.append("Compose security checks completed")
     for path, text in sorted(files.items()):
         if time.monotonic() - started > 20:
             raise InputError("Deterministic parsing exceeded 20 seconds")
@@ -136,11 +166,12 @@ async def analyze(files: dict[str, str], name: str, source_type: str, use_ai=Fal
     # A supported endpoint variable plus a supported client call is inferred,
     # never the Compose startup dependency alone.
     if compose_source and not declared:
+        wrapping = {}  # edge id -> retry policy ids around each of its call sites
         for caller, config in services.items():
             env = config.get("environment", {})
             if isinstance(env, list):
                 env = dict(s.split("=", 1) for s in env if isinstance(s, str) and "=" in s)
-            if not isinstance(env, dict):
+            if not isinstance(env, dict) or caller not in contexts:
                 continue
             for var, value in env.items():
                 if not isinstance(value, str) or not var.endswith("_URL"):
@@ -153,22 +184,21 @@ async def analyze(files: dict[str, str], name: str, source_type: str, use_ai=Fal
                     if not pth.endswith(".py") or not pth.startswith(contexts[caller] + "/"):
                         continue
                     try:
-                        tree = ast.parse(text)
-                    except SyntaxError:
+                        sites = client_calls(pth, text, var, value)
+                    except (SyntaxError, ValueError, RecursionError):
                         continue
-                    env_call = any(isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and n.slice.value == var
-                                   and ast.unparse(n.value) == "os.environ" for n in ast.walk(tree))
-                    client = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                                 and n.func.attr in {"get", "post", "request"}
-                                 and n.args and isinstance(n.args[0], ast.Subscript)
-                                 and ast.unparse(n.args[0].value) == "os.environ"
-                                 and isinstance(n.args[0].slice, ast.Constant) and n.args[0].slice.value == var
-                                 for n in ast.walk(tree))
-                    if env_call and client and not any(e.source == caller and e.target == target for e in a.edges):
-                        a.edges.append(DependencyEdge(id=f"{caller}--{target}", source=caller, target=target,
+                    if not sites:
+                        continue
+                    edge = next((e for e in a.edges if e.source == caller and e.target == target), None)
+                    if edge is None:
+                        edge = DependencyEdge(id=f"{caller}--{target}", source=caller, target=target,
                             evidence_kind="static_endpoint_reference", evidence=[
-                                yaml_service_evidence(compose_source, files[compose_source], caller), evidence(pth, text)]))
-                        add_finding(a, "Policy binding needs declaration", f"{caller} → {target} is inferred; add cascadegraph.yaml policy_symbols to bind the retry call boundary.")
+                                yaml_service_evidence(compose_source, files[compose_source], caller, shown[compose_source])])
+                        a.edges.append(edge)
+                    for first, last, policy_ids in sites:
+                        edge.evidence.append(evidence(pth, text, first, last))
+                        wrapping.setdefault(edge.id, []).append(policy_ids)
+        bind_inferred_edges(a, wrapping)
     if len(a.edges) > 40:
         raise InputError("At most 40 call edges are supported")
     if not a.edges:

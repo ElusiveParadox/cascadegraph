@@ -1,0 +1,24 @@
+[package]
+name = "cascadegraph-measure"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Measure how many times your own services really retry, and optionally send the counts to CascadeGraph."
+license = "MIT"
+publish = false
+
+[dependencies]
+http-body-util = "0.1.5"
+hyper = { version = "1.13.1", default-features = false, features = ["server", "http1"] }
+hyper-util = { version = "0.1.23", default-features = false, features = ["tokio"] }
+reqwest = { version = "0.13.6", default-features = false, features = ["rustls"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.158"
+tokio = { version = "1.55.1", default-features = false, features = ["rt-multi-thread", "macros", "net", "time", "signal", "process", "io-util", "sync"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+overflow-checks = true
+strip = true
