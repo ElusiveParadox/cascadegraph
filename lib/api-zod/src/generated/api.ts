@@ -73,6 +73,16 @@ export const CreateAnalysisBody = zod.object({
   "use_ai": zod.boolean().default(createAnalysisBodyUseAiDefault)
 })
 
+export const createAnalysisResponseTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const createAnalysisResponseTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const createAnalysisResponseTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const createAnalysisResponseTwoStressRunsItemOneRequestsMax = 1000;
+
+
+
 export const CreateAnalysisResponse = zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -159,10 +169,85 @@ export const CreateAnalysisResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(createAnalysisResponseTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(createAnalysisResponseTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(createAnalysisResponseTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(createAnalysisResponseTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 }))
 
 
@@ -177,6 +262,16 @@ export const UploadArchiveBody = zod.object({
   "use_ai": zod.boolean().default(uploadArchiveBodyUseAiDefault),
   "project_path": zod.string().max(uploadArchiveBodyProjectPathMax).default(uploadArchiveBodyProjectPathDefault)
 })
+
+export const uploadArchiveResponseTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const uploadArchiveResponseTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const uploadArchiveResponseTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const uploadArchiveResponseTwoStressRunsItemOneRequestsMax = 1000;
+
+
 
 export const UploadArchiveResponse = zod.object({
   "id": zod.string(),
@@ -264,10 +359,85 @@ export const UploadArchiveResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(uploadArchiveResponseTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(uploadArchiveResponseTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(uploadArchiveResponseTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(uploadArchiveResponseTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 }))
 
 
@@ -288,6 +458,16 @@ export const AnalyzeRepositoryBody = zod.object({
   "project_path": zod.string().max(analyzeRepositoryBodyProjectPathMax).default(analyzeRepositoryBodyProjectPathDefault),
   "use_ai": zod.boolean().default(analyzeRepositoryBodyUseAiDefault)
 })
+
+export const analyzeRepositoryResponseTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const analyzeRepositoryResponseTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const analyzeRepositoryResponseTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const analyzeRepositoryResponseTwoStressRunsItemOneRequestsMax = 1000;
+
+
 
 export const AnalyzeRepositoryResponse = zod.object({
   "id": zod.string(),
@@ -375,10 +555,85 @@ export const AnalyzeRepositoryResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(analyzeRepositoryResponseTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(analyzeRepositoryResponseTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(analyzeRepositoryResponseTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(analyzeRepositoryResponseTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 }))
 
 
@@ -407,6 +662,16 @@ export const AnalyzeSourcesBody = zod.object({
   "project_path": zod.string().max(analyzeSourcesBodyProjectPathMax).default(analyzeSourcesBodyProjectPathDefault),
   "use_ai": zod.boolean().default(analyzeSourcesBodyUseAiDefault)
 })
+
+export const analyzeSourcesResponseTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const analyzeSourcesResponseTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const analyzeSourcesResponseTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const analyzeSourcesResponseTwoStressRunsItemOneRequestsMax = 1000;
+
+
 
 export const AnalyzeSourcesResponse = zod.object({
   "id": zod.string(),
@@ -494,16 +759,101 @@ export const AnalyzeSourcesResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(analyzeSourcesResponseTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(analyzeSourcesResponseTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(analyzeSourcesResponseTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(analyzeSourcesResponseTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 }))
 
 
 export const GetAnalysisParams = zod.object({
   "analysisId": zod.coerce.string()
 })
+
+export const getAnalysisResponseTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const getAnalysisResponseTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const getAnalysisResponseTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const getAnalysisResponseTwoStressRunsItemOneRequestsMax = 1000;
+
+
 
 export const GetAnalysisResponse = zod.object({
   "id": zod.string(),
@@ -591,10 +941,85 @@ export const GetAnalysisResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(getAnalysisResponseTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(getAnalysisResponseTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(getAnalysisResponseTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(getAnalysisResponseTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 }))
 
 
@@ -627,6 +1052,16 @@ export const ConfirmPolicyBody = zod.object({
   "per_attempt_timeout_ms": zod.number().min(1).max(confirmPolicyBodyPerAttemptTimeoutMsMax).nullish(),
   "overall_deadline_ms": zod.number().min(1).max(confirmPolicyBodyOverallDeadlineMsMax).nullish()
 })
+
+export const confirmPolicyResponseTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const confirmPolicyResponseTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const confirmPolicyResponseTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const confirmPolicyResponseTwoStressRunsItemOneRequestsMax = 1000;
+
+
 
 export const ConfirmPolicyResponse = zod.object({
   "id": zod.string(),
@@ -714,10 +1149,85 @@ export const ConfirmPolicyResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(confirmPolicyResponseTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(confirmPolicyResponseTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(confirmPolicyResponseTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(confirmPolicyResponseTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 }))
 
 
@@ -734,6 +1244,16 @@ export const confirmEdgeBodyNoteMax = 300;
 export const ConfirmEdgeBody = zod.object({
   "note": zod.string().min(confirmEdgeBodyNoteMin).max(confirmEdgeBodyNoteMax)
 })
+
+export const confirmEdgeResponseTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const confirmEdgeResponseTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const confirmEdgeResponseTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const confirmEdgeResponseTwoStressRunsItemOneRequestsMax = 1000;
+
+
 
 export const ConfirmEdgeResponse = zod.object({
   "id": zod.string(),
@@ -821,10 +1341,85 @@ export const ConfirmEdgeResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(confirmEdgeResponseTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(confirmEdgeResponseTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(confirmEdgeResponseTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(confirmEdgeResponseTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 }))
 
 
@@ -1050,6 +1645,188 @@ export const RunSimulationResponse = zod.object({
 })
 
 
+/**
+ * @summary Create a one-time code for the user-run measuring tool
+ */
+export const CreateMeasurementCodeParams = zod.object({
+  "analysisId": zod.coerce.string()
+})
+
+export const CreateMeasurementCodeResponse = zod.object({
+  "code": zod.string(),
+  "expires_at": zod.string()
+})
+
+
+/**
+ * @summary Queue a test for the connected tool
+ */
+export const CreateTestRunParams = zod.object({
+  "analysisId": zod.coerce.string()
+})
+
+export const createTestRunBodyRequestsMax = 1000;
+
+export const createTestRunBodyConcurrencyMax = 50;
+
+export const createTestRunBodyDelayMsMax = 10000;
+
+
+
+export const CreateTestRunBody = zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(createTestRunBodyRequestsMax),
+  "concurrency": zod.int().min(1).max(createTestRunBodyConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(createTestRunBodyDelayMsMax).nullish()
+})
+
+export const createTestRunResponseOneRequestsMax = 1000;
+
+export const createTestRunResponseOneConcurrencyMax = 50;
+
+export const createTestRunResponseOneDelayMsMax = 10000;
+
+
+
+export const CreateTestRunResponse = zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(createTestRunResponseOneRequestsMax),
+  "concurrency": zod.int().min(1).max(createTestRunResponseOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(createTestRunResponseOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+}))
+
+
+/**
+ * @summary End the connection to the tool
+ */
+export const DisconnectAgentParams = zod.object({
+  "analysisId": zod.coerce.string()
+})
+
+export const DisconnectAgentResponse = zod.void()
+
+
+/**
+ * Sent as Authorization: Bearer <code>. No session cookie.
+ * @summary Exchange the one-time code for a connection token
+ */
+export const connectAgentBodyTargetsMax = 8;
+
+
+
+export const ConnectAgentBody = zod.object({
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()).min(1).max(connectAgentBodyTargetsMax)
+})
+
+export const ConnectAgentResponse = zod.object({
+  "token": zod.string(),
+  "expires_at": zod.string()
+})
+
+
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary Ask for the next test
+ */
+export const pollAgentResponseJobOneOneRequestsMax = 1000;
+
+export const pollAgentResponseJobOneOneConcurrencyMax = 50;
+
+export const pollAgentResponseJobOneOneDelayMsMax = 10000;
+
+
+
+export const PollAgentResponse = zod.object({
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(pollAgentResponseJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(pollAgentResponseJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(pollAgentResponseJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()])
+})
+
+
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary Receive the numbers from one test
+ */
+export const submitResultBodyRetriesOneRequestsPerScenarioMax = 20;
+
+export const submitResultBodyStressOneRequestsMax = 1000;
+
+export const submitResultBodyErrorMax = 300;
+
+
+
+export const SubmitResultBody = zod.object({
+  "job_id": zod.string(),
+  "retries": zod.union([zod.object({
+  "schema_version": zod.int(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int().min(1).max(submitResultBodyRetriesOneRequestsPerScenarioMax),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))
+}),zod.null()]).optional(),
+  "stress": zod.union([zod.object({
+  "requests": zod.int().min(1).max(submitResultBodyStressOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}),zod.null()]).optional(),
+  "error": zod.string().max(submitResultBodyErrorMax).nullish()
+})
+
+export const SubmitResultResponse = zod.void()
+
+
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary The tool ends its own connection
+ */
+export const EndAgentResponse = zod.void()
+
+
 export const GetSimulationParams = zod.object({
   "simulationId": zod.coerce.string()
 })
@@ -1218,6 +1995,14 @@ export const GetReportParams = zod.object({
   "analysisId": zod.coerce.string()
 })
 
+export const getReportResponseAnalysisTwoAgentOneJobOneOneRequestsMax = 1000;
+
+export const getReportResponseAnalysisTwoAgentOneJobOneOneConcurrencyMax = 50;
+
+export const getReportResponseAnalysisTwoAgentOneJobOneOneDelayMsMax = 10000;
+
+export const getReportResponseAnalysisTwoStressRunsItemOneRequestsMax = 1000;
+
 export const getReportResponseSimulationsItemScenarioNameMax = 80;
 
 export const getReportResponseSimulationsItemScenarioSeedMin = 0;
@@ -1346,10 +2131,85 @@ export const GetReportResponse = zod.object({
   "findings": zod.array(zod.object({
   "severity": zod.string(),
   "title": zod.string(),
-  "detail": zod.string()
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
 })),
   "stages": zod.array(zod.string()),
-  "assumptions": zod.array(zod.string())
+  "assumptions": zod.array(zod.string()),
+  "user_measurement": zod.union([zod.object({
+  "received_at": zod.string(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "requests_per_scenario": zod.int(),
+  "scenarios": zod.array(zod.object({
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "statuses": zod.array(zod.int()),
+  "durations_ms": zod.array(zod.int()),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "attempts": zod.array(zod.int())
+})),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+})),
+  "prediction_unavailable": zod.string().nullish()
+}),zod.null()]).optional(),
+  "agent": zod.union([zod.object({
+  "expires_at": zod.string(),
+  "last_seen": zod.string().nullish(),
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()),
+  "job": zod.union([zod.object({
+  "kind": zod.enum(['retries', 'stress']),
+  "requests": zod.int().min(1).max(getReportResponseAnalysisTwoAgentOneJobOneOneRequestsMax),
+  "concurrency": zod.int().min(1).max(getReportResponseAnalysisTwoAgentOneJobOneOneConcurrencyMax).optional(),
+  "fault": zod.enum(['none', 'error', 'delay']).optional(),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().min(1).max(getReportResponseAnalysisTwoAgentOneJobOneOneDelayMsMax).nullish()
+}).and(zod.object({
+  "id": zod.string(),
+  "status": zod.enum(['queued', 'running']),
+  "created_at": zod.string(),
+  "started_at": zod.string().nullish()
+})),zod.null()]).optional(),
+  "last_error": zod.string().nullish()
+}),zod.null()]).optional(),
+  "stress_runs": zod.array(zod.object({
+  "requests": zod.int().min(1).max(getReportResponseAnalysisTwoStressRunsItemOneRequestsMax),
+  "elapsed_ms": zod.int(),
+  "p50_ms": zod.int(),
+  "p95_ms": zod.int(),
+  "p99_ms": zod.int(),
+  "max_ms": zod.int(),
+  "statuses": zod.array(zod.object({
+  "status": zod.int(),
+  "count": zod.int()
+})),
+  "calls": zod.array(zod.object({
+  "caller": zod.string(),
+  "target": zod.string(),
+  "total": zod.int()
+}))
+}).and(zod.object({
+  "received_at": zod.string(),
+  "entry_service": zod.string(),
+  "planned_requests": zod.int(),
+  "concurrency": zod.int(),
+  "fault": zod.enum(['none', 'error', 'delay']),
+  "target": zod.string().nullish(),
+  "delay_ms": zod.int().nullish(),
+  "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
+}))).optional()
 })),
   "simulations": zod.array(zod.object({
   "id": zod.string(),

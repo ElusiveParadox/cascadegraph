@@ -1,9 +1,11 @@
 """HTTP boundary for the computational core; no uploaded code is executed."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import secrets
 import time
 import uuid
 from collections import defaultdict, deque
@@ -16,19 +18,25 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from . import keepalive, store
+from . import keepalive, measurement, store
 from .ai import OpenAIProvider, ai_available
 from .ai_connection import connection_from_headers
 from .analysis import analyze, refresh_policy_findings, utcnow
 from .auth import PROXY_PATH, AuthVerifier, clerk_proxy
 from .models import (
     MODEL_VERSION,
+    Agent,
+    AgentHello,
     Analysis,
     AnalysisInput,
     EdgeConfirmation,
+    JobResult,
+    MeasureCode,
     PolicyConfirmation,
     RepositoryInput,
     Scenario,
+    TestJob,
+    TestRequest,
 )
 from .repository import fetch_repository
 from .security import (
@@ -51,9 +59,15 @@ from .simulation import simulate
 from .storage_execution import StorageExecutor, StorageUnavailable
 
 logger = logging.getLogger("cascadegraph")
+# Called by the measuring tool, which has no browser session; each route checks its token.
+AGENT_PREFIX = "/api/v1/agent/"
+AGENT_POLL_PATH = AGENT_PREFIX + "poll"
+MEASURE_CODE_MINUTES = 30
+AGENT_MINUTES = 60
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 LIMITATIONS = [
     "Supports bounded Python Tenacity/urllib3, Istio VirtualService and Compose syntax only.",
+    "Security checks cover a few serious Compose settings only; finding none does not mean an application is secure.",
     "Custom-loop AI support is restricted to the bundled range-loop pattern and requires explicit opt-in.",
     "Public GitHub root URLs only; no arbitrary hosts, redirect following or private GitHub credentials. Private source must be uploaded.",
     "Analyses expire after 24 hours and belong to the guest browser or signed-in account; export important reports.",
@@ -105,6 +119,9 @@ class SafetyMiddleware(BaseHTTPMiddleware):
             # Frontend files need no session; the cookie is scoped to /api anyway.
             return await call_next(request)
         mutating = request.method in {"POST", "PATCH", "DELETE"}
+        # A bodyless poll every few seconds: only the general per-peer limit applies to it.
+        if request.url.path == AGENT_POLL_PATH:
+            mutating = False
         origin = request.headers.get("origin")
         if mutating and origin and urlparse(origin).netloc != request.headers.get("host"):
             return JSONResponse({"error": "Cross-origin mutation rejected", "code": "ORIGIN_REJECTED"}, 403)
@@ -131,24 +148,25 @@ class SafetyMiddleware(BaseHTTPMiddleware):
             "/api/v1/validation", "/api/docs", "/api/openapi.json",
         }:
             return await call_next(request)
-        token = request.cookies.get("cg_session", "")
-        if len(token) > 64 or token.startswith("acct:"):
-            token = ""
-        try:
-            account = await request.app.state.auth.owner(request)
-            if account:
-                token = await request.app.state.storage.run(store.resolve_account, account, mutation=True)
-                new = False
-            else:
-                token, new = await request.app.state.storage.run(store.resolve_session, token, mutation=True)
-        except ValueError:
-            return JSONResponse({"error": "Demo session capacity reached"}, 429)
-        request.state.owner = token
+        token, new = "", False
+        if not request.url.path.startswith(AGENT_PREFIX):
+            token = request.cookies.get("cg_session", "")
+            if len(token) > 64 or token.startswith("acct:"):
+                token = ""
+            try:
+                account = await request.app.state.auth.owner(request)
+                if account:
+                    token = await request.app.state.storage.run(store.resolve_account, account, mutation=True)
+                else:
+                    token, new = await request.app.state.storage.run(store.resolve_session, token, mutation=True)
+            except ValueError:
+                return JSONResponse({"error": "Demo session capacity reached"}, 429)
+            request.state.owner = token
         if mutating:
             # Peer+session limits prevent bypass by discarding the cookie.
             peer = request.client.host if request.client else "unknown"
             now = time.monotonic()
-            for key in ("ip:" + peer, "session:" + token):
+            for key in ["ip:" + peer] + (["session:" + token] if token else []):
                 q = self.rates[key]
                 while q and q[0] < now - 60:
                     q.popleft()
@@ -465,6 +483,113 @@ async def simulation_detail(simulationId: str, request: Request):
     return data
 
 
+def digest_of(secret: str) -> str:
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+@app.post("/api/v1/analyses/{analysisId}/measurement-code", status_code=201, operation_id="createMeasurementCode")
+async def measurement_code(analysisId: str, request: Request):
+    a = await owned(request, analysisId)
+    secret = secrets.token_urlsafe(32)
+    expires = measurement.expiry(MEASURE_CODE_MINUTES)
+    # Only the hash is stored; a new code replaces any earlier one.
+    a.measure_code = MeasureCode(sha256=digest_of(secret), expires_at=expires)
+    await request.app.state.storage.run(store.save_analysis, request.state.owner, a.model_dump(), mutation=True)
+    return {"code": f"{a.id}.{secret}", "expires_at": expires}
+
+
+async def change_analysis(request, aid, change, *args, write=True):
+    return await request.app.state.storage.run(store.update_analysis, aid, change, *args, mutation=write)
+
+
+@app.post("/api/v1/analyses/{analysisId}/test-runs", status_code=202, operation_id="createTestRun")
+async def create_test_run(analysisId: str, data: TestRequest, request: Request):
+    await owned(request, analysisId)
+    job = TestJob(**data.model_dump(), id=str(uuid.uuid4()), status="queued", created_at=utcnow())
+    problem = await change_analysis(request, analysisId, measurement.queue, job.model_dump())
+    if problem != "":
+        raise HTTPException(409, detail=problem or "Analysis not found or expired")
+    return job
+
+
+@app.delete("/api/v1/analyses/{analysisId}/agent", status_code=204, operation_id="disconnectAgent")
+async def disconnect_from_browser(analysisId: str, request: Request):
+    await owned(request, analysisId)
+    await change_analysis(request, analysisId, measurement.disconnect)
+
+
+def refused():
+    return HTTPException(401, detail="The code or connection is wrong, already used or ended. Get a new command on the Measure tab.")
+
+
+def bearer(request) -> tuple[str, str]:
+    """(analysis id, secret digest) from `Authorization: Bearer <id>.<secret>`."""
+    scheme, _, code = request.headers.get("authorization", "").partition(" ")
+    aid, _, secret = code.rpartition(".")
+    if scheme != "Bearer" or not aid or not secret or len(code) > 200:
+        raise refused()
+    return aid, digest_of(secret)
+
+
+@app.post(AGENT_PREFIX + "connect", status_code=201, operation_id="connectAgent")
+async def connect_agent(data: AgentHello, request: Request):
+    aid, digest = bearer(request)
+    secret = secrets.token_urlsafe(32)
+    expires = measurement.expiry(AGENT_MINUTES)
+    agent = Agent(sha256=digest_of(secret), expires_at=expires, **data.model_dump())
+
+    def code_matches(found):
+        return found and found.get("measure_code") and secrets.compare_digest(found["measure_code"]["sha256"], digest)
+
+    found = await change_analysis(request, aid, measurement.snapshot, write=False)
+    if not code_matches(found):
+        raise refused()
+    # A wrong project is refused before the code is used up.
+    measurement.check_services(Analysis.model_validate(found), [data.entry_service, *data.targets])
+    if not await change_analysis(request, aid, measurement.connect, digest, agent.model_dump()):
+        raise refused()
+    return {"token": f"{aid}.{secret}", "expires_at": expires}
+
+
+@app.post(AGENT_POLL_PATH, operation_id="pollAgent")
+async def poll_agent(request: Request):
+    aid, digest = bearer(request)
+    reply = await change_analysis(request, aid, measurement.poll, digest)
+    if not reply:
+        raise refused()
+    return reply
+
+
+@app.post(AGENT_PREFIX + "results", status_code=201, operation_id="submitResult")
+async def submit_result(data: JobResult, request: Request):
+    aid, digest = bearer(request)
+    found = await change_analysis(request, aid, measurement.read, digest, write=False)
+    if not found:
+        raise refused()
+    analysis = Analysis.model_validate(found)
+    job = analysis.agent.job
+    if not job or job.id != data.job_id:
+        raise HTTPException(409, detail="This test is no longer waiting for results")
+    measured = stress = None
+    if data.error is None:
+        if job.kind == "retries" and data.retries and not data.stress:
+            measured = measurement.build(analysis, data.retries).model_dump()
+        elif job.kind == "stress" and data.stress and not data.retries:
+            stress = measurement.build_stress(analysis, data.stress).model_dump()
+        else:
+            raise InputError("The results are not of the kind this test asked for")
+    if not await change_analysis(request, aid, measurement.finish, digest, data.job_id, measured, stress, data.error):
+        raise refused()
+    return {"status": "received"}
+
+
+@app.post(AGENT_PREFIX + "disconnect", status_code=204, operation_id="endAgent")
+async def disconnect_from_tool(request: Request):
+    aid, digest = bearer(request)
+    if not await change_analysis(request, aid, measurement.disconnect, digest):
+        raise refused()
+
+
 def validation_status():
     # Only a release-maintainer verified, tracked sample report is trusted.
     path = ROOT / "validation" / "verified-sample.json"
@@ -482,7 +607,7 @@ def validation():
 @app.get("/api/v1/analyses/{analysisId}/report", operation_id="getReport")
 async def report(analysisId: str, request: Request):
     a = await owned(request, analysisId)
-    return dict(schema_version="1.0", generated_at=utcnow(), analysis=a,
+    return dict(schema_version="1.0", generated_at=utcnow(), analysis=a.model_copy(update={"measure_code": None, "agent": None}),
                 simulations=await request.app.state.storage.run(store.simulations, request.state.owner, analysisId),
                 measured_validation=validation_status(), limitations=LIMITATIONS)
 

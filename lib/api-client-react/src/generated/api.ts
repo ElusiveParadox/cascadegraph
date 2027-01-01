@@ -25,12 +25,17 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AgentConnection,
+  AgentHello,
+  AgentWork,
   Analysis,
   AnalysisInput,
   AnalysisSummary,
   ArchiveInput,
   EdgeConfirmation,
   HealthStatus,
+  JobResult,
+  MeasurementCode,
   PolicyConfirmation,
   Report,
   RepositoryInput,
@@ -39,6 +44,8 @@ import type {
   SourceInput,
   StorageFailureResponse,
   SystemStatus,
+  TestJob,
+  TestRequest,
   ValidationStatus
 } from './api.schemas';
 
@@ -1363,6 +1370,569 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRunSimulationMutationOptions(options), queryClient);
+    }
+
+export const getCreateMeasurementCodeUrl = (analysisId: string,) => {
+
+
+
+
+  return `/api/v1/analyses/${analysisId}/measurement-code`
+}
+
+/**
+ * @summary Create a one-time code for the user-run measuring tool
+ */
+export const createMeasurementCode = async (analysisId: string, options?: Parameters<typeof customFetch>[1]): Promise<MeasurementCode> => {
+
+  return customFetch<MeasurementCode>(getCreateMeasurementCodeUrl(analysisId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateMeasurementCodeMutationKey = () => ['createMeasurementCode'] as const;
+
+export const getCreateMeasurementCodeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMeasurementCode>>, TError,CreateMeasurementCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createMeasurementCode>>, TError,CreateMeasurementCodeMutationVariables, TContext> => {
+
+const mutationKey = getCreateMeasurementCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createMeasurementCode>>, CreateMeasurementCodeMutationVariables> = (props) => {
+          const {analysisId} = props ?? {};
+
+          return  createMeasurementCode(analysisId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateMeasurementCodeMutationResult = NonNullable<Awaited<ReturnType<typeof createMeasurementCode>>>
+
+    export type CreateMeasurementCodeMutationError = ErrorType<unknown>
+    export type CreateMeasurementCodeMutationVariables = {analysisId: string}
+
+    /** @summary Create a one-time code for the user-run measuring tool */
+export const useCreateMeasurementCode = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createMeasurementCode>>, TError,CreateMeasurementCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createMeasurementCode>>,
+        TError,
+        CreateMeasurementCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateMeasurementCodeMutationOptions(options), queryClient);
+    }
+
+export const getCreateTestRunUrl = (analysisId: string,) => {
+
+
+
+
+  return `/api/v1/analyses/${analysisId}/test-runs`
+}
+
+/**
+ * @summary Queue a test for the connected tool
+ */
+export const createTestRun = async (analysisId: string,
+    testRequest: TestRequest, options?: Parameters<typeof customFetch>[1]): Promise<TestJob> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<TestJob>(getCreateTestRunUrl(analysisId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(testRequest)
+  }
+);}
+
+
+
+
+
+export const getCreateTestRunMutationKey = () => ['createTestRun'] as const;
+
+export const getCreateTestRunMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTestRun>>, TError,CreateTestRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTestRun>>, TError,CreateTestRunMutationVariables, TContext> => {
+
+const mutationKey = getCreateTestRunMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTestRun>>, CreateTestRunMutationVariables> = (props) => {
+          const {analysisId,data} = props ?? {};
+
+          return  createTestRun(analysisId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTestRunMutationResult = NonNullable<Awaited<ReturnType<typeof createTestRun>>>
+    export type CreateTestRunMutationBody = BodyType<TestRequest>
+    export type CreateTestRunMutationError = ErrorType<void>
+    export type CreateTestRunMutationVariables = {analysisId: string;data: BodyType<TestRequest>}
+
+    /** @summary Queue a test for the connected tool */
+export const useCreateTestRun = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTestRun>>, TError,CreateTestRunMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createTestRun>>,
+        TError,
+        CreateTestRunMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTestRunMutationOptions(options), queryClient);
+    }
+
+export const getDisconnectAgentUrl = (analysisId: string,) => {
+
+
+
+
+  return `/api/v1/analyses/${analysisId}/agent`
+}
+
+/**
+ * @summary End the connection to the tool
+ */
+export const disconnectAgent = async (analysisId: string, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getDisconnectAgentUrl(analysisId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDisconnectAgentMutationKey = () => ['disconnectAgent'] as const;
+
+export const getDisconnectAgentMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectAgent>>, TError,DisconnectAgentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof disconnectAgent>>, TError,DisconnectAgentMutationVariables, TContext> => {
+
+const mutationKey = getDisconnectAgentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof disconnectAgent>>, DisconnectAgentMutationVariables> = (props) => {
+          const {analysisId} = props ?? {};
+
+          return  disconnectAgent(analysisId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DisconnectAgentMutationResult = NonNullable<Awaited<ReturnType<typeof disconnectAgent>>>
+
+    export type DisconnectAgentMutationError = ErrorType<unknown>
+    export type DisconnectAgentMutationVariables = {analysisId: string}
+
+    /** @summary End the connection to the tool */
+export const useDisconnectAgent = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof disconnectAgent>>, TError,DisconnectAgentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof disconnectAgent>>,
+        TError,
+        DisconnectAgentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDisconnectAgentMutationOptions(options), queryClient);
+    }
+
+export const getConnectAgentUrl = () => {
+
+
+
+
+  return `/api/v1/agent/connect`
+}
+
+/**
+ * Sent as Authorization: Bearer <code>. No session cookie.
+ * @summary Exchange the one-time code for a connection token
+ */
+export const connectAgent = async (agentHello: AgentHello, options?: Parameters<typeof customFetch>[1]): Promise<AgentConnection> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AgentConnection>(getConnectAgentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(agentHello)
+  }
+);}
+
+
+
+
+
+export const getConnectAgentMutationKey = () => ['connectAgent'] as const;
+
+export const getConnectAgentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof connectAgent>>, TError,ConnectAgentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof connectAgent>>, TError,ConnectAgentMutationVariables, TContext> => {
+
+const mutationKey = getConnectAgentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof connectAgent>>, ConnectAgentMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  connectAgent(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConnectAgentMutationResult = NonNullable<Awaited<ReturnType<typeof connectAgent>>>
+    export type ConnectAgentMutationBody = BodyType<AgentHello>
+    export type ConnectAgentMutationError = ErrorType<void>
+    export type ConnectAgentMutationVariables = {data: BodyType<AgentHello>}
+
+    /**
+ * Sent as Authorization: Bearer <code>. No session cookie.
+ * @summary Exchange the one-time code for a connection token
+ */
+export const useConnectAgent = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof connectAgent>>, TError,ConnectAgentMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof connectAgent>>,
+        TError,
+        ConnectAgentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConnectAgentMutationOptions(options), queryClient);
+    }
+
+export const getPollAgentUrl = () => {
+
+
+
+
+  return `/api/v1/agent/poll`
+}
+
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary Ask for the next test
+ */
+export const pollAgent = async ( options?: Parameters<typeof customFetch>[1]): Promise<AgentWork> => {
+
+  return customFetch<AgentWork>(getPollAgentUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getPollAgentMutationKey = () => ['pollAgent'] as const;
+
+export const getPollAgentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pollAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof pollAgent>>, TError,void, TContext> => {
+
+const mutationKey = getPollAgentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof pollAgent>>, void> = () => {
+
+
+          return  pollAgent(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PollAgentMutationResult = NonNullable<Awaited<ReturnType<typeof pollAgent>>>
+
+    export type PollAgentMutationError = ErrorType<void>
+
+
+    /**
+ * Sent as Authorization: Bearer <token>.
+ * @summary Ask for the next test
+ */
+export const usePollAgent = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof pollAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof pollAgent>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getPollAgentMutationOptions(options), queryClient);
+    }
+
+export const getSubmitResultUrl = () => {
+
+
+
+
+  return `/api/v1/agent/results`
+}
+
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary Receive the numbers from one test
+ */
+export const submitResult = async (jobResult: JobResult, options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<void>(getSubmitResultUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(jobResult)
+  }
+);}
+
+
+
+
+
+export const getSubmitResultMutationKey = () => ['submitResult'] as const;
+
+export const getSubmitResultMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitResult>>, TError,SubmitResultMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof submitResult>>, TError,SubmitResultMutationVariables, TContext> => {
+
+const mutationKey = getSubmitResultMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof submitResult>>, SubmitResultMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  submitResult(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SubmitResultMutationResult = NonNullable<Awaited<ReturnType<typeof submitResult>>>
+    export type SubmitResultMutationBody = BodyType<JobResult>
+    export type SubmitResultMutationError = ErrorType<void>
+    export type SubmitResultMutationVariables = {data: BodyType<JobResult>}
+
+    /**
+ * Sent as Authorization: Bearer <token>.
+ * @summary Receive the numbers from one test
+ */
+export const useSubmitResult = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof submitResult>>, TError,SubmitResultMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof submitResult>>,
+        TError,
+        SubmitResultMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSubmitResultMutationOptions(options), queryClient);
+    }
+
+export const getEndAgentUrl = () => {
+
+
+
+
+  return `/api/v1/agent/disconnect`
+}
+
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary The tool ends its own connection
+ */
+export const endAgent = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getEndAgentUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getEndAgentMutationKey = () => ['endAgent'] as const;
+
+export const getEndAgentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext> => {
+
+const mutationKey = getEndAgentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endAgent>>, void> = () => {
+
+
+          return  endAgent(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndAgentMutationResult = NonNullable<Awaited<ReturnType<typeof endAgent>>>
+
+    export type EndAgentMutationError = ErrorType<void>
+
+
+    /**
+ * Sent as Authorization: Bearer <token>.
+ * @summary The tool ends its own connection
+ */
+export const useEndAgent = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof endAgent>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getEndAgentMutationOptions(options), queryClient);
     }
 
 export const getGetSimulationUrl = (simulationId: string,) => {

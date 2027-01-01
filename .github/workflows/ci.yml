@@ -80,3 +80,15 @@ jobs:
           path: artifacts/cascadegraph/test-results/
           retention-days: 7
           if-no-files-found: ignore
+  measure-tool:
+    name: Measuring tool (Rust)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/cascadegraph-measure
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked

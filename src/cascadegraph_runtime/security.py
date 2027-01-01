@@ -73,11 +73,16 @@ def select_project(files: dict[str, str], project_path: str = ".") -> dict[str, 
     return selected
 
 
+SECRET_WORDS = r"(?:api[_-]?key|secret(?:[_-]?key)?|password|passwd|token|private[_-]?key|access[_-]?key)"
+SECRET_NAME = re.compile(SECRET_WORDS, re.I)
+
+
 def redact(text: str) -> str:
     text = re.sub(
-        r"(?i)((?:api[_-]?key|secret|password|token)\s*[:=]\s*)[\"']?[^\"'\s,\n]+",
-        r"\1[REDACTED]", text,
+        rf"({SECRET_WORDS}[\"']?\s*[:=]\s*)(?:\"[^\"\n]*\"|'[^'\n]*'|[\"']?[^\"'\s,\n]+)",
+        r"\1[REDACTED]", text, flags=re.I,
     )
+    text = re.sub(r"(?i)([a-z][a-z0-9+.-]*://[^\s/:@\"']*:)[^\s/\"']+@", r"\1[REDACTED]@", text)
     text = re.sub(r"(?:gh[pousr]_[A-Za-z0-9_]{15,}|sk-[A-Za-z0-9_-]{15,})", "[REDACTED]", text)
     text = re.sub(r"-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----", "[REDACTED PRIVATE KEY]", text)
     return text

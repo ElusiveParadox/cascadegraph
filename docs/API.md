@@ -20,6 +20,11 @@ Base `/api`:
 - POST `/v1/analyses/{id}/edges/{edgeId}/confirm` with reviewer note.
 - POST `/v1/analyses/{id}/simulations` with bounded scenario.
 - GET `/v1/simulations/{id}`, `/v1/analyses/{id}/report`, `/v1/validation`.
+- Measuring, by the analysis owner: POST `/v1/analyses/{id}/measurement-code`,
+  POST `/v1/analyses/{id}/test-runs`, DELETE `/v1/analyses/{id}/agent`.
+- Measuring, by the local tool with a `Bearer` code or token instead of a cookie:
+  POST `/v1/agent/connect`, `/v1/agent/poll`, `/v1/agent/results`,
+  `/v1/agent/disconnect`.
 
 Anonymous HttpOnly/SameSite-strict cookie ownership applies to every analysis/run
 lookup. Unknown or other-session objects return 404. Mutation origins are checked

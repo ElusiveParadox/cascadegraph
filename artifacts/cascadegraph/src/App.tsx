@@ -14,7 +14,9 @@ import SettingsPage from '@/pages/settings';
 import { setOwnAiConnection } from '@workspace/api-client-react';
 import AnalysisPage from '@/pages/analysis';
 import PoliciesPage from '@/pages/policies';
+import SecurityPage from '@/pages/security';
 import SimulationPage from '@/pages/simulation';
+import MeasurePage from '@/pages/measure';
 import ComparisonPage from '@/pages/comparison';
 import ValidationPage from '@/pages/validation';
 import ReportPage from '@/pages/report';
@@ -130,8 +132,10 @@ function WorkspaceRoutes() {
             <Route path="/workspace" component={WorkspaceRoute} />
             <Route path="/analyses/:id" component={AnalysisPage} />
             <Route path="/policies/:id" component={PoliciesPage} />
+            <Route path="/security/:id" component={SecurityPage} />
             <Route path="/simulation/:id" component={SimulationPage} />
             <Route path="/comparison/:id" component={ComparisonPage} />
+            <Route path="/measure/:id" component={MeasurePage} />
             <Route path="/reports/:id" component={ReportPage} />
             <Route path="/validation" component={ValidationPage} />
             <Route path="/settings" component={SettingsPage} />
