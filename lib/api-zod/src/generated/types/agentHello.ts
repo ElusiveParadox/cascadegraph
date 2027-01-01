@@ -14,4 +14,6 @@ export interface AgentHello {
      * @maxItems 8
      */
   targets: string[];
+  /** @maxItems 20 */
+  callers?: string[];
 }

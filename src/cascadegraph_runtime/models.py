@@ -128,9 +128,12 @@ class UserMeasurement(StrictModel):
     prediction_unavailable: str | None = None
 
 
-class MeasureCode(StrictModel):
-    sha256: str
-    expires_at: str
+class ConnectRequest(StrictModel):
+    """The code shown by `login`, typed by the signed-in user."""
+
+    code: str = Field(min_length=12, max_length=40)
+    # Attach the computer to this uploaded project; omit to connect without source.
+    analysis_id: str | None = Field(default=None, max_length=64)
 
 
 class AgentHello(StrictModel):
@@ -139,6 +142,8 @@ class AgentHello(StrictModel):
     tool_version: str = Field(max_length=20, pattern=r"^\d+\.\d+\.\d+$")
     entry_service: ServiceName
     targets: list[ServiceName] = Field(min_length=1, max_length=8)
+    # Services that make the counted calls; some may be neither the entry nor a target.
+    callers: list[ServiceName] = Field(default_factory=list, max_length=20)
 
 
 class TestRequest(StrictModel):
@@ -223,6 +228,55 @@ class JobResult(StrictModel):
     error: str | None = Field(default=None, max_length=300)
 
 
+class ProjectReport(StrictModel):
+    """Analysis of a project made on its owner's computer. It carries no source text."""
+
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    file_count: int = Field(ge=0, le=2000, strict=True)
+    status: Literal["succeeded", "partial"]
+    requested_files: list[str] = Field(default_factory=list, max_length=10)
+    nodes: list[ServiceNode] = Field(default_factory=list, max_length=20)
+    edges: list[DependencyEdge] = Field(default_factory=list, max_length=40)
+    policies: list[Policy] = Field(default_factory=list, max_length=100)
+    findings: list[Finding] = Field(default_factory=list, max_length=200)
+    stages: list[str] = Field(default_factory=list, max_length=20)
+    assumptions: list[str] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        services = [node.id for node in self.nodes]
+        policies = [policy.id for policy in self.policies]
+        edges = [edge.id for edge in self.edges]
+        if any(len(set(ids)) != len(ids) for ids in (services, policies, edges)):
+            raise ValueError("A service, policy or call is listed twice")
+        if any(len(name) > 80 for name in services):
+            raise ValueError("A service name is too long")
+        for edge in self.edges:
+            if edge.source not in services or edge.target not in services or not set(edge.policy_ids) <= set(policies):
+                raise ValueError("A call names a service or policy that is not in the report")
+        for policy in self.policies:
+            backoff = policy.backoff
+            numbers = (backoff.delay_ms, backoff.multiplier, backoff.cap_ms, backoff.jitter_ms,
+                       policy.per_attempt_timeout_ms, policy.overall_deadline_ms)
+            if any(value is not None and not 0 <= value <= 1e12 for value in numbers):
+                raise ValueError("A policy has a value out of range")
+            if policy.max_total_attempts is not None and not 0 <= policy.max_total_attempts <= 101:
+                raise ValueError("A policy has a value out of range")
+        items = [*self.nodes, *self.edges, *self.policies, *self.findings]
+        if any(evidence.excerpt for item in items for evidence in item.evidence):
+            raise ValueError("A report must not contain source text")
+        pending = [self.model_dump()]
+        while pending:
+            value = pending.pop()
+            if isinstance(value, str) and len(value) > 600:
+                raise ValueError("A text in the report is too long")
+            if isinstance(value, dict):
+                pending.extend([*value.keys(), *value.values()])
+            elif isinstance(value, list):
+                pending.extend(value)
+        return self
+
+
 class Analysis(StrictModel):
     id: str
     name: str
@@ -242,10 +296,19 @@ class Analysis(StrictModel):
     findings: list[Finding] = Field(default_factory=list)
     stages: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
-    measure_code: MeasureCode | None = None
     agent: Agent | None = None
     user_measurement: UserMeasurement | None = None
     stress_runs: list[StressRun] = Field(default_factory=list)
+    # Set once the connected computer has sent its own analysis of the project.
+    local_fingerprint: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_retired_fields(cls, data):
+        """Analyses stored before `login` replaced one-time commands still carry this key."""
+        if isinstance(data, dict) and "measure_code" in data:
+            return {key: value for key, value in data.items() if key != "measure_code"}
+        return data
 
 
 class AnalysisInput(StrictModel):

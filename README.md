@@ -71,6 +71,12 @@ See [threat model](docs/THREAT_MODEL.md), and
 [limitations](docs/KNOWN_LIMITATIONS.md).
 
 A deployment requires a Google, GitHub or email account, handled by Clerk;
-signed-out visitors see a homepage that explains the product. Local runs without
+signed-out visitors see a homepage that explains the product and gives the
+Homebrew install command. `cascadegraph-measure login` then shows a 12-character
+code, which the user signs in to enter. Tests run on the user's computer. The tool
+also analyzes the project there and sends the results (service names and calls,
+retry settings, security findings, file names, line numbers and function names), so
+the graph, simulation, security and report pages work; source code is not sent.
+Local runs without
 Clerk keys are open and have no accounts. See
 [authentication setup and ownership](docs/AUTHENTICATION.md).

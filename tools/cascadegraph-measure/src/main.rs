@@ -2,6 +2,7 @@
 //! injecting faults and load, on its own or for a connected CascadeGraph page.
 
 mod agent;
+mod analyzer;
 mod compose;
 mod docker;
 mod load;
@@ -16,6 +17,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use reqwest::Url;
 use tokio::{
     net::TcpListener,
     signal::unix::{signal, Signal, SignalKind},
@@ -201,6 +203,7 @@ async fn run_scenario(
 /// The project after every check has passed, before anything is started.
 struct Plan {
     project: Project,
+    compose_file: PathBuf,
     config: serde_json::Value,
     routes: Vec<Route>,
     entry: String,
@@ -254,6 +257,7 @@ async fn plan(options: &Options) -> Result<Plan> {
     }
     Ok(Plan {
         project,
+        compose_file: file,
         config,
         routes,
         entry,
@@ -272,16 +276,19 @@ fn describe(plan: &Plan, options: &Options) {
     for route in &plan.routes {
         println!("  {} -> {}  (through {})", route.caller, route.target, route.variable);
     }
-    match &options.connection {
+    match &options.server {
         None => println!(
             "\n{} GET {} request(s) to {} in each scenario. Nothing is sent anywhere.",
             options.requests, options.path, plan.entry
         ),
-        Some(connection) => println!(
-            "\nUntil you press Ctrl+C, tests started on {} will send GET {} to {}:\n\
-             at most {} requests per test, {} at a time. Service names, call counts, status\n\
-             codes and durations are sent there automatically after each test.",
-            connection.server,
+        Some(server) => println!(
+            "\nThe source in that folder is read here, in a container with no network. Once you\n\
+             connect, {server} receives the results: service names and calls, retry\n\
+             settings, security findings, and the file names, line numbers and function names\n\
+             behind them. The source itself is not sent.\n\
+             \nUntil you press Ctrl+C, tests started there will send GET {} to {}:\n\
+             at most {} requests per test, {} at a time. Call counts, status codes and\n\
+             durations are sent there automatically after each test.",
             options.path,
             plan.entry,
             load::MAX_REQUESTS,
@@ -461,6 +468,27 @@ async fn run_job(job: &Job, plan: &Plan, stack: &Stack) -> JobResult {
     result
 }
 
+/// Sends what the analyzer finds, so the graph, policy, security and report pages
+/// have something to show. Testing works without it, so a failure only says so.
+async fn send_analysis(session: &Session, plan: &Plan) {
+    println!("\nReading the project on this computer for the graph and security pages...");
+    let calls: Vec<String> = plan
+        .routes
+        .iter()
+        .map(|r| format!("{}>{}", r.caller, r.target))
+        .collect();
+    let docker = || plan.project.docker();
+    let name = format!("{}-analyzer", plan.project.name);
+    let sent = match analyzer::report(&docker, &name, &plan.compose_file, &calls).await {
+        Ok(report) => session.send_report(report).await,
+        Err(error) => Err(error),
+    };
+    match sent {
+        Ok(()) => println!("Analysis sent."),
+        Err(error) => println!("No analysis sent ({error}). Tests still work."),
+    }
+}
+
 /// Runs the tests started in the web page until the connection ends.
 async fn serve(session: &Session, plan: &Plan, stack: &Stack) -> Result<()> {
     println!("\nConnected. Start a test on the Measure tab. Press Ctrl+C to stop.");
@@ -501,6 +529,34 @@ async fn serve(session: &Session, plan: &Plan, stack: &Stack) -> Result<()> {
     Ok(())
 }
 
+/// Shows a code and waits until its owner types it into the web page.
+async fn log_in(server: &Url, plan: &Plan, interrupts: &mut Interrupts) -> Result<Session> {
+    let mut callers: Vec<String> = plan.routes.iter().map(|r| r.caller.clone()).collect();
+    callers.sort();
+    callers.dedup();
+    let waiting = async {
+        let login = Session::login(
+            server,
+            &Hello {
+                tool_version: VERSION,
+                entry_service: &plan.entry,
+                targets: &plan.targets,
+                callers: &callers,
+            },
+        )
+        .await?;
+        let page = server.join("connect").map_err(|e| e.to_string())?;
+        println!("\nYour code:  {}\n", login.code);
+        println!("Sign in at {page} and enter it within 10 minutes.");
+        println!("Waiting for the code. Press Ctrl+C to cancel.");
+        login.wait(POLL, MAX_FAILED_POLLS).await
+    };
+    tokio::select! {
+        session = waiting => session,
+        () = interrupts.next() => Err("interrupted".into()),
+    }
+}
+
 async fn run(options: Options) -> Result<()> {
     let mut interrupts = Interrupts::new()?;
     let plan = plan(&options).await?;
@@ -510,22 +566,15 @@ async fn run(options: Options) -> Result<()> {
         return Ok(());
     }
     let stack = prepare(&plan, &options.path).await?;
-    // Connect first, so a wrong code fails before a long build.
-    let session = match &options.connection {
-        Some(connection) => Some(
-            Session::connect(
-                connection,
-                &Hello {
-                    tool_version: VERSION,
-                    entry_service: &plan.entry,
-                    targets: &plan.targets,
-                },
-            )
-            .await?,
-        ),
+    // Log in first, so a code that is never entered costs no long build.
+    let session = match &options.server {
+        Some(server) => Some(log_in(server, &plan, &mut interrupts).await?),
         None => None,
     };
     let work = async {
+        if let Some(session) = &session {
+            send_analysis(session, &plan).await;
+        }
         plan.project.up(&stack.config).await?;
         for (service, local) in &stack.services {
             wait_until_answering(&stack.client, service, *local).await?;

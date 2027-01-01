@@ -48,16 +48,23 @@ impl Project {
         }
     }
 
-    fn command(&self, file: &Path) -> Command {
+    /// `docker` with the reduced environment.
+    pub fn docker(&self) -> Command {
         let mut command = Command::new("docker");
         command
             .env_clear()
             .envs(self.environment.iter().map(|(k, v)| (k, v)))
+            .kill_on_drop(true);
+        command
+    }
+
+    fn command(&self, file: &Path) -> Command {
+        let mut command = self.docker();
+        command
             .args(["compose", "--project-name", &self.name, "--project-directory"])
             .arg(&self.directory)
             .arg("--file")
-            .arg(file)
-            .kill_on_drop(true);
+            .arg(file);
         command
     }
 

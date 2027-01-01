@@ -378,11 +378,86 @@ export type Analysis = AnalysisSummary & ({
   user_measurement?: UserMeasurement | null;
   agent?: Agent | null;
   stress_runs?: StressRun[];
+  /**
+     * Set once a connected computer has sent its own analysis of the project
+     * @nullable
+     */
+  local_fingerprint?: string | null;
 });
 
-export interface MeasurementCode {
+export type ProjectReportStatus = typeof ProjectReportStatus[keyof typeof ProjectReportStatus];
+
+
+export const ProjectReportStatus = {
+  succeeded: 'succeeded',
+  partial: 'partial',
+} as const;
+
+/**
+ * Analysis made on the owner's computer. Evidence excerpts must be empty.
+ */
+export interface ProjectReport {
+  /** @pattern ^[0-9a-f]{64}$ */
+  fingerprint: string;
+  /**
+     * @minimum 0
+     * @maximum 2000
+     */
+  file_count: number;
+  status: ProjectReportStatus;
+  /**
+     * @maxItems 10
+     * @items.maxLength 600
+     */
+  requested_files?: string[];
+  /** @maxItems 20 */
+  nodes?: ServiceNode[];
+  /** @maxItems 40 */
+  edges?: DependencyEdge[];
+  /** @maxItems 100 */
+  policies?: Policy[];
+  /** @maxItems 200 */
+  findings?: Finding[];
+  /**
+     * @maxItems 20
+     * @items.maxLength 600
+     */
+  stages?: string[];
+  /**
+     * @maxItems 20
+     * @items.maxLength 600
+     */
+  assumptions?: string[];
+}
+
+export interface ConnectRequest {
+  /**
+     * @minLength 12
+     * @maxLength 40
+     */
   code: string;
+  /**
+     * @maxLength 64
+     * @nullable
+     */
+  analysis_id?: string | null;
+}
+
+export interface ComputerConnection {
+  analysis_id: string;
+}
+
+export interface AgentLogin {
+  code: string;
+  secret: string;
   expires_at: string;
+}
+
+export interface AgentLoginStatus {
+  /** @nullable */
+  token: string | null;
+  /** @nullable */
+  expires_at: string | null;
 }
 
 export interface MeasurementUpload {
@@ -405,11 +480,8 @@ export interface AgentHello {
      * @maxItems 8
      */
   targets: string[];
-}
-
-export interface AgentConnection {
-  token: string;
-  expires_at: string;
+  /** @maxItems 20 */
+  callers?: string[];
 }
 
 export interface AgentWork {

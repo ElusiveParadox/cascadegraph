@@ -20,11 +20,18 @@ Base `/api`:
 - POST `/v1/analyses/{id}/edges/{edgeId}/confirm` with reviewer note.
 - POST `/v1/analyses/{id}/simulations` with bounded scenario.
 - GET `/v1/simulations/{id}`, `/v1/analyses/{id}/report`, `/v1/validation`.
-- Measuring, by the analysis owner: POST `/v1/analyses/{id}/measurement-code`,
-  POST `/v1/analyses/{id}/test-runs`, DELETE `/v1/analyses/{id}/agent`.
-- Measuring, by the local tool with a `Bearer` code or token instead of a cookie:
-  POST `/v1/agent/connect`, `/v1/agent/poll`, `/v1/agent/results`,
-  `/v1/agent/disconnect`.
+- Connecting a computer: POST `/v1/connections` JSON `{code, analysis_id}` with the
+  12-character code the local tool shows. Without `analysis_id` the server creates,
+  or reuses, a record named for the computer. A wrong, used or expired code is 422.
+- Measuring, by the analysis owner: POST `/v1/analyses/{id}/test-runs`,
+  DELETE `/v1/analyses/{id}/agent`.
+- By the local tool, without a cookie: POST `/v1/agent/login` returns a code and a
+  secret; POST `/v1/agent/login/status` (`Bearer <code>.<secret>`) returns the token
+  once the code has been entered; POST `/v1/agent/analysis`, `/v1/agent/poll`,
+  `/v1/agent/results` and `/v1/agent/disconnect` use that token.
+- `/v1/agent/analysis` takes the analysis the tool made locally (at most 512 KiB, no
+  source excerpts). It fills a computer's record so that the graph, simulation,
+  security and report endpoints work for it. It never replaces an uploaded analysis.
 
 Where sign-in is configured, requests need a verified Clerk session (401
 otherwise). Without it, an anonymous HttpOnly/SameSite-strict cookie identifies the

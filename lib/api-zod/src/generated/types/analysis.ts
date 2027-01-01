@@ -28,4 +28,9 @@ export type Analysis = AnalysisSummary & ({
   user_measurement?: UserMeasurement | null;
   agent?: Agent | null;
   stress_runs?: StressRun[];
+  /**
+     * Set once a connected computer has sent its own analysis of the project
+     * @nullable
+     */
+  local_fingerprint?: string | null;
 });

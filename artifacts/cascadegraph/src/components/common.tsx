@@ -122,11 +122,15 @@ export function EvidenceList({ evidence, testPrefix = "evidence" }: { evidence: 
           </button>
           {open === i && (
             <div className="code-surface">
-              <pre className="num max-w-full overflow-x-auto px-0 py-2 text-[11.5px] leading-5">
-                {ev.excerpt.split("\n").map((line, j) => (
-                  <div key={j} className="flex"><span className="w-12 shrink-0 select-none pr-3 text-right code-gutter">{ev.line_start + j}</span><span className="pr-3">{line || " "}</span></div>
-                ))}
-              </pre>
+              {ev.excerpt ? (
+                <pre className="num max-w-full overflow-x-auto px-0 py-2 text-[11.5px] leading-5">
+                  {ev.excerpt.split("\n").map((line, j) => (
+                    <div key={j} className="flex"><span className="w-12 shrink-0 select-none pr-3 text-right code-gutter">{ev.line_start + j}</span><span className="pr-3">{line || " "}</span></div>
+                  ))}
+                </pre>
+              ) : (
+                <p className="px-3 py-2 text-[11.5px]" data-testid="text-code-not-sent">The code stays on your computer. Open this file at these lines to see it.</p>
+              )}
               <div className="num truncate border-t border-white/10 px-3 py-1 text-[10px] code-gutter" title={ev.sha256}>sha256 {ev.sha256}</div>
             </div>
           )}

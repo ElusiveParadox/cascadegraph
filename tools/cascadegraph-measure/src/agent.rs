@@ -10,7 +10,7 @@ use reqwest::{
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
-use crate::{options::Connection, report::JobResult, Result};
+use crate::{report::JobResult, Result};
 
 const MAX_REPLY: usize = 64 * 1024;
 
@@ -19,6 +19,7 @@ pub struct Hello<'a> {
     pub tool_version: &'a str,
     pub entry_service: &'a str,
     pub targets: &'a [String],
+    pub callers: &'a [String],
 }
 
 #[derive(Deserialize)]
@@ -33,8 +34,14 @@ pub struct Job {
 }
 
 #[derive(Deserialize)]
+struct Started {
+    code: String,
+    secret: String,
+}
+
+#[derive(Deserialize)]
 struct Connected {
-    token: String,
+    token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -46,6 +53,13 @@ pub enum Trouble {
     /// Disconnected from the web page, or expired.
     Ended,
     Temporary(String),
+}
+
+/// A code shown in the terminal, waiting to be typed into the web page.
+pub struct Login {
+    pub code: String,
+    secret: String,
+    session: Session,
 }
 
 pub struct Session {
@@ -85,7 +99,10 @@ async fn refusal(reply: reqwest::Response) -> String {
 impl Session {
     async fn post(&self, path: &str, token: &str, json: Option<Vec<u8>>) -> Result<reqwest::Response> {
         let url = self.server.join(path).map_err(|e| e.to_string())?;
-        let mut request = self.client.post(url).header(AUTHORIZATION, format!("Bearer {token}"));
+        let mut request = self.client.post(url);
+        if !token.is_empty() {
+            request = request.header(AUTHORIZATION, format!("Bearer {token}"));
+        }
         if let Some(json) = json {
             request = request.header(CONTENT_TYPE, "application/json").body(json);
         }
@@ -95,30 +112,32 @@ impl Session {
             .map_err(|e| format!("cannot reach the server: {}", e.without_url()))
     }
 
-    /// Exchanges the one-time code for a connection token, kept only in memory.
-    pub async fn connect(connection: &Connection, hello: &Hello<'_>) -> Result<Self> {
+    /// Asks for a code. Only service names and the tool's version are sent.
+    pub async fn login(server: &Url, hello: &Hello<'_>) -> Result<Login> {
         let client = reqwest::Client::builder()
-            .https_only(connection.server.scheme() == "https")
+            .https_only(server.scheme() == "https")
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
             // A free host may need to wake up first.
             .timeout(Duration::from_secs(90))
             .build()
             .map_err(|e| format!("could not set up HTTPS: {e}"))?;
-        let mut session = Session {
+        let session = Session {
             client,
-            server: connection.server.clone(),
+            server: server.clone(),
             token: String::new(),
         };
         let json = serde_json::to_vec(hello).map_err(|e| e.to_string())?;
-        let reply = session
-            .post("api/v1/agent/connect", &connection.code, Some(json))
-            .await?;
+        let reply = session.post("api/v1/agent/login", "", Some(json)).await?;
         if !reply.status().is_success() {
             return Err(refusal(reply).await);
         }
-        session.token = parsed::<Connected>(reply).await?.token;
-        Ok(session)
+        let started = parsed::<Started>(reply).await?;
+        Ok(Login {
+            code: printable(&started.code),
+            secret: format!("{}.{}", started.code, started.secret),
+            session,
+        })
     }
 
     pub async fn poll(&self) -> std::result::Result<Option<Job>, Trouble> {
@@ -136,12 +155,21 @@ impl Session {
     /// Tries a few times, so a sleeping or busy server does not lose a finished test.
     pub async fn send(&self, result: &JobResult) -> Result<()> {
         let json = serde_json::to_vec(result).map_err(|e| e.to_string())?;
+        self.deliver("api/v1/agent/results", json).await
+    }
+
+    /// The analysis made on this computer: results only, never source.
+    pub async fn send_report(&self, report: Vec<u8>) -> Result<()> {
+        self.deliver("api/v1/agent/analysis", report).await
+    }
+
+    async fn deliver(&self, path: &str, json: Vec<u8>) -> Result<()> {
         let mut last = String::new();
         for attempt in 0..4 {
             if attempt > 0 {
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
-            match self.post("api/v1/agent/results", &self.token, Some(json.clone())).await {
+            match self.post(path, &self.token, Some(json.clone())).await {
                 Ok(reply) if reply.status().is_success() => return Ok(()),
                 Ok(reply) => {
                     let retry = reply.status().is_server_error() || reply.status() == StatusCode::TOO_MANY_REQUESTS;
@@ -160,5 +188,40 @@ impl Session {
         // Best effort: the server also forgets a silent tool.
         let request = self.post("api/v1/agent/disconnect", &self.token, None);
         let _ = tokio::time::timeout(Duration::from_secs(5), request).await;
+    }
+}
+
+impl Login {
+    /// Waits for the code to be entered, then keeps the connection token in memory only.
+    pub async fn wait(self, every: Duration, patience: u32) -> Result<Session> {
+        let Login {
+            secret, mut session, ..
+        } = self;
+        let mut failures = 0;
+        loop {
+            tokio::time::sleep(every).await;
+            let error = match session.post("api/v1/agent/login/status", &secret, None).await {
+                Ok(reply) if reply.status() == StatusCode::UNAUTHORIZED => {
+                    return Err("the code expired before it was entered; run login again".into());
+                }
+                Ok(reply) if reply.status().is_success() => match parsed::<Connected>(reply).await {
+                    Ok(Connected { token: Some(token) }) => {
+                        session.token = token;
+                        return Ok(session);
+                    }
+                    Ok(Connected { token: None }) => {
+                        failures = 0;
+                        continue;
+                    }
+                    Err(error) => error,
+                },
+                Ok(reply) => refusal(reply).await,
+                Err(error) => error,
+            };
+            failures += 1;
+            if failures >= patience {
+                return Err(error);
+            }
+        }
     }
 }

@@ -13,7 +13,9 @@ Run it in your project folder, with Docker Desktop running.
 
 Connect to CascadeGraph and start tests from its Measure tab:
 
-  cascadegraph-measure connect --server URL --code CODE --path /checkout/1
+  cascadegraph-measure login --server URL --path /checkout/1
+
+It shows a 12-character code. Enter it on the web page while signed in.
 
 Or count retries here, without sending anything:
 
@@ -24,14 +26,16 @@ Or count retries here, without sending anything:
   --entry-port PORT    its port inside the container (guessed from the Compose file)
   --compose FILE       Compose file (default: the one in this folder)
   --pass-env NAME      let the Compose file read this shell variable (repeatable)
-  --server URL         CascadeGraph address (connect)
-  --code CODE          one-time code from its Measure tab (connect)
-  --requests N         requests per scenario, 1-20 (default 5; not with connect)
-  --delay SERVICE=MS   also delay SERVICE by 1-10000 ms (not with connect)
+  --server URL         CascadeGraph address (login)
+  --requests N         requests per scenario, 1-20 (default 5; not with login)
+  --delay SERVICE=MS   also delay SERVICE by 1-10000 ms (not with login)
   --version, --help
 
 It builds and runs YOUR project's code on this computer, so use it only on code you trust.
-Source code, request paths, headers, bodies and environment values are never sent.";
+With login, the project is also read here, in a container with no network, and the
+server receives the results: service names and calls, retry settings, security findings,
+file names, line numbers and function names. Source code, request paths, headers,
+bodies and environment values are never sent.";
 
 pub struct Options {
     pub path: String,
@@ -41,12 +45,8 @@ pub struct Options {
     pub requests: u32,
     pub delay: Option<(String, u64)>,
     pub pass_env: Vec<String>,
-    pub connection: Option<Connection>,
-}
-
-pub struct Connection {
-    pub server: Url,
-    pub code: String,
+    /// The CascadeGraph to log in to; without it nothing is sent anywhere.
+    pub server: Option<Url>,
 }
 
 pub enum Command {
@@ -90,8 +90,8 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
     let mut args = args.peekable();
     let (mut path, mut entry, mut entry_port, mut compose) = (None, None, None, None);
     let (mut requests, mut delay, mut pass_env) = (None, None, Vec::new());
-    let (mut server, mut code) = (None, None);
-    let connect = args.next_if(|a| a == "connect").is_some();
+    let mut server = None;
+    let login = args.next_if(|a| a == "login").is_some();
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
         match flag.as_str() {
@@ -134,7 +134,6 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
                 pass_env.push(name);
             }
             "--server" => server = Some(server_url(&value()?)?),
-            "--code" => code = Some(value()?),
             other => return Err(format!("unknown option {other:?}; see --help")),
         }
     }
@@ -145,21 +144,13 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
     if entry.as_deref().is_some_and(|name| !is_service_name(name)) {
         return Err("--entry is not a service name".into());
     }
-    let connection = match (connect, server, code) {
-        (false, None, None) => None,
-        (false, ..) => return Err("--server and --code belong to the connect command".into()),
-        (true, Some(server), Some(code)) => {
-            if !(20..=200).contains(&code.len())
-                || !code.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-            {
-                return Err("--code is not a CascadeGraph code".into());
-            }
-            Some(Connection { server, code })
-        }
-        (true, ..) => return Err("connect needs --server and --code; copy the command from the Measure tab".into()),
-    };
-    if connection.is_some() && (requests.is_some() || delay.is_some()) {
-        return Err("with connect, choose --requests and --delay on the Measure tab".into());
+    match (login, &server) {
+        (false, Some(_)) => return Err("--server belongs to the login command".into()),
+        (true, None) => return Err("login needs --server; copy the command from the web page".into()),
+        _ => {}
+    }
+    if login && (requests.is_some() || delay.is_some()) {
+        return Err("with login, choose --requests and --delay on the Measure tab".into());
     }
     Ok(Command::Run(Box::new(Options {
         path,
@@ -169,7 +160,7 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
         requests: requests.unwrap_or(5),
         delay,
         pass_env,
-        connection,
+        server,
     })))
 }
 
@@ -202,30 +193,20 @@ mod tests {
         assert!(run(&["--path", "/x", "--delay", "a;rm=5"]).is_err());
         assert!(run(&["--path", "/x", "--pass-env", "A=B"]).is_err());
         assert!(run(&["--path", "/x", "--requests", "1000"]).is_err());
-        assert!(run(&[
-            "connect",
-            "--path",
-            "/x",
-            "--server",
-            "https://example.com",
-            "--code",
-            "abc"
-        ])
-        .is_err());
         assert!(run(&["--path", "/x", "--surprise"]).is_err());
     }
 
     #[test]
-    fn only_connect_takes_a_server_and_code() {
-        let code: &str = "a".repeat(30).leak();
-        let server = ["--server", "https://example.com", "--code", code, "--path", "/x"];
-        let connect: Vec<&str> = std::iter::once("connect").chain(server).collect();
-        let Ok(Command::Run(options)) = run(&connect) else {
+    fn only_login_takes_a_server() {
+        let server = ["--server", "https://example.com", "--path", "/x"];
+        let login = [&["login"][..], &server].concat();
+        let Ok(Command::Run(options)) = run(&login) else {
             panic!("should parse")
         };
-        assert!(options.connection.is_some());
+        assert!(options.server.is_some());
         assert!(run(&server).is_err());
-        assert!(run(&["connect", "--path", "/x"]).is_err());
-        assert!(run(&[&connect[..], &["--requests", "3"]].concat()).is_err());
+        assert!(run(&["login", "--path", "/x"]).is_err());
+        assert!(run(&[&login[..], &["--requests", "3"]].concat()).is_err());
+        assert!(run(&[&login[..], &["--code", "abc"]].concat()).is_err());
     }
 }

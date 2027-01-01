@@ -4,17 +4,20 @@ import { getGetReportQueryKey, useGetReport } from "@workspace/api-client-react"
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorPanel, KV, LoadingBlock, PageHeader, Panel, Tag, Unknown, severityTone } from "@/components/common";
 import { ValidationView } from "@/components/validation-view";
+import { AwaitingAnalysis, awaitingAnalysis } from "@/components/analysis-loader";
+import { securityChecked, securityProblems } from "@/components/security-problems";
 import { fmtDate, fmtNum } from "@/lib/workspace";
 
 export default function ReportPage() {
   const { id } = useParams<{ id: string }>();
-  const q = useGetReport(id, { query: { enabled: !!id, queryKey: getGetReportQueryKey(id) } });
+  const q = useGetReport(id, { query: { enabled: !!id, queryKey: getGetReportQueryKey(id), refetchInterval: (query) => (awaitingAnalysis(query.state.data?.analysis) ? 3000 : false) } });
   if (q.isLoading) return <LoadingBlock rows={5} />;
   if (q.isError) return <ErrorPanel error={q.error} onRetry={() => q.refetch()} title="Could not build report" />;
   const r = q.data;
   if (!r) return null;
   const a = r.analysis;
-  // Security results are shown in the Security tab; the download keeps the full analysis.
+  if (awaitingAnalysis(a)) return <AwaitingAnalysis id={a.id} />;
+  const problems = securityProblems(a);
   const findings = a.findings.filter((f) => f.category !== "security");
   const download = () => {
     const blob = new Blob([JSON.stringify(r, null, 2)], { type: "application/json" });
@@ -27,7 +30,7 @@ export default function ReportPage() {
     <>
       <PageHeader kicker={`report · schema ${r.schema_version}`} title={`Evidence report: ${a.name}`}
         actions={<Button size="sm" onClick={download} data-testid="button-download-report"><Download className="mr-1.5 h-4 w-4" />Download JSON</Button>}>
-        <span className="num text-xs">generated {fmtDate(r.generated_at)} · fingerprint {a.fingerprint.slice(0, 16)}</span>
+        <span className="num text-xs">generated {fmtDate(r.generated_at)} · fingerprint {(a.local_fingerprint ?? a.fingerprint).slice(0, 16)}</span>
       </PageHeader>
       <Panel title="Policies" meta={`${a.policies.filter((p) => p.confirmed).length} / ${a.policies.length} confirmed`}>
         {a.policies.length ? <div className="overflow-x-auto"><table className="w-full text-xs">
@@ -46,6 +49,13 @@ export default function ReportPage() {
         <Panel title="Findings">{findings.length ? <ul className="space-y-2">{findings.map((f, i) => <li key={i} className="text-sm"><Tag tone={severityTone(f.severity)}>{f.severity}</Tag> <span className="font-medium">{f.title}</span><div className="text-xs text-muted-foreground">{f.detail}</div></li>)}</ul> : <p className="text-sm text-muted-foreground">None.</p>}</Panel>
         <Panel title="Graph"><dl><KV k="Services">{a.nodes.length}</KV><KV k="Edges">{a.edges.length}</KV><KV k="Confirmed edges">{a.edges.filter((e) => e.confirmed).length}</KV><KV k="Files analyzed">{a.file_count}</KV></dl></Panel>
       </div>
+      <Panel title="Security issues" meta={problems.length}>
+        {problems.length ? <ul className="space-y-2" data-testid="list-report-security">{problems.map((f, i) => (
+          <li key={i} className="text-sm"><Tag tone={severityTone(f.severity)}>{f.severity}</Tag> <span className="font-medium">{f.title}</span>
+            <div className="break-words text-xs text-muted-foreground">{f.detail}{f.evidence?.[0] && <span className="num"> · {f.evidence[0].path}:{f.evidence[0].line_start}</span>}</div></li>))}</ul>
+          : <p className="text-sm text-muted-foreground">{securityChecked(a) ? "None found by the Compose security checks." : "Not checked."}</p>}
+        <p className="mt-2 text-xs text-muted-foreground">These checks read a few Compose settings. They are not a full security audit. <Link href={`/security/${a.id}`} className="text-primary hover:underline" data-testid="link-report-security">Open Security</Link></p>
+      </Panel>
       <Panel title="Simulations" meta={r.simulations.length}>
         {r.simulations.length ? <div className="overflow-x-auto"><table className="w-full text-xs">
           <thead><tr className="text-left text-[10.5px] uppercase tracking-wider text-muted-foreground"><th className="py-1.5 font-medium">Scenario</th><th className="font-medium">Seed</th><th className="text-right font-medium">Baseline amp.</th><th className="text-right font-medium">Candidate amp.</th><th className="text-right font-medium">Baseline failed</th><th className="text-right font-medium">Candidate failed</th></tr></thead>

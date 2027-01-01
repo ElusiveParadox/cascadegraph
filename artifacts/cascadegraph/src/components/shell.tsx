@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Menu, X, LogOut, Settings } from "lucide-react";
+import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Plug, Menu, X, LogOut, Settings } from "lucide-react";
 import { useAuthState } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { errorMessage, readSelection, type Selection } from "@/lib/workspace";
@@ -128,6 +128,7 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: s ? `/comparison/${s}` : null, label: "Comparison", icon: GitCompare, match: "/comparison", hint: "run a simulation" },
     { href: a ? `/measure/${a}` : null, label: "Measure", icon: Gauge, match: "/measure", hint: "select an analysis" },
     { href: a ? `/reports/${a}` : null, label: "Report", icon: FileText, match: "/reports", hint: "select an analysis" },
+    { href: "/connect", label: "Connect computer", icon: Plug, match: "/connect" },
     { href: "/validation", label: "Validation", icon: ShieldCheck, match: "/validation" },
     { href: "/help", label: "Scope & limits", icon: BookOpen, match: "/help" },
   ];

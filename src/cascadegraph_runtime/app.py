@@ -18,7 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from . import keepalive, measurement, store
+from . import keepalive, measurement, pairing, store
 from .ai import OpenAIProvider, ai_available
 from .ai_connection import connection_from_headers
 from .analysis import analyze, refresh_policy_findings, utcnow
@@ -29,10 +29,11 @@ from .models import (
     AgentHello,
     Analysis,
     AnalysisInput,
+    ConnectRequest,
     EdgeConfirmation,
     JobResult,
-    MeasureCode,
     PolicyConfirmation,
+    ProjectReport,
     RepositoryInput,
     Scenario,
     TestJob,
@@ -62,14 +63,17 @@ logger = logging.getLogger("cascadegraph")
 # Called by the measuring tool, which has no browser session; each route checks its token.
 AGENT_PREFIX = "/api/v1/agent/"
 AGENT_POLL_PATH = AGENT_PREFIX + "poll"
-MEASURE_CODE_MINUTES = 30
+LOGIN_STATUS_PATH = AGENT_PREFIX + "login/status"
+AGENT_REPORT_PATH = AGENT_PREFIX + "analysis"
+MAX_REPORT = 512 * 1024
 AGENT_MINUTES = 60
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 LIMITATIONS = [
     "Supports bounded Python Tenacity/urllib3, Istio VirtualService and Compose syntax only.",
     "Security checks cover a few serious Compose settings only; finding none does not mean an application is secure.",
     "Custom-loop AI support is restricted to the bundled range-loop pattern and requires explicit opt-in.",
-    "Public GitHub root URLs only; no arbitrary hosts, redirect following or private GitHub credentials. Private source must be uploaded.",
+    "Public GitHub root URLs only; no arbitrary hosts, redirect following or private GitHub credentials. Private source must be uploaded, or analyzed on your own computer with the measuring tool.",
+    "An analysis sent by a connected computer holds no source text, and the server cannot verify it. Retry code is read in Python and Istio YAML only.",
     "Analyses expire after 24 hours and belong to your account, or to the browser session where sign-in is off; export important reports.",
     "The simulator supports acyclic call paths and sequential fan-out, not arbitrary production behavior.",
     "Measured validation describes only the committed sample and matching CI scenarios, never an uploaded application.",
@@ -126,8 +130,8 @@ class SafetyMiddleware(BaseHTTPMiddleware):
             # Frontend files need no session; the cookie is scoped to /api anyway.
             return await call_next(request)
         mutating = request.method in {"POST", "PATCH", "DELETE"}
-        # A bodyless poll every few seconds: only the general per-peer limit applies to it.
-        if request.url.path == AGENT_POLL_PATH:
+        # Bodyless polls every few seconds: only the general per-peer limit applies to them.
+        if request.url.path in {AGENT_POLL_PATH, LOGIN_STATUS_PATH}:
             mutating = False
         origin = request.headers.get("origin")
         if mutating and origin and urlparse(origin).netloc != request.headers.get("host"):
@@ -140,6 +144,8 @@ class SafetyMiddleware(BaseHTTPMiddleware):
         except ValueError:
             return JSONResponse({"error": "Invalid Content-Length"}, 400)
         body_limit = MAX_BODY if request.url.path in {"/api/v1/analyses/archive", "/api/v1/analyses/sources"} else 65536
+        if request.url.path == AGENT_REPORT_PATH:
+            body_limit = MAX_REPORT
         if length < 0 or length > body_limit:
             return JSONResponse({"error": "Request exceeds its input limit; ZIP/source uploads allow 50 MiB plus multipart overhead", "code": "INPUT_TOO_LARGE"}, 413)
         peer = request.client.host if request.client else "unknown"
@@ -496,17 +502,6 @@ def digest_of(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-@app.post("/api/v1/analyses/{analysisId}/measurement-code", status_code=201, operation_id="createMeasurementCode")
-async def measurement_code(analysisId: str, request: Request):
-    a = await owned(request, analysisId)
-    secret = secrets.token_urlsafe(32)
-    expires = measurement.expiry(MEASURE_CODE_MINUTES)
-    # Only the hash is stored; a new code replaces any earlier one.
-    a.measure_code = MeasureCode(sha256=digest_of(secret), expires_at=expires)
-    await request.app.state.storage.run(store.save_analysis, request.state.owner, a.model_dump(), mutation=True)
-    return {"code": f"{a.id}.{secret}", "expires_at": expires}
-
-
 async def change_analysis(request, aid, change, *args, write=True):
     return await request.app.state.storage.run(store.update_analysis, aid, change, *args, mutation=write)
 
@@ -528,7 +523,7 @@ async def disconnect_from_browser(analysisId: str, request: Request):
 
 
 def refused():
-    return HTTPException(401, detail="The code or connection is wrong, already used or ended. Get a new command on the Measure tab.")
+    return HTTPException(401, detail="The code or connection is wrong, already used or ended. Run the login command again.")
 
 
 def bearer(request) -> tuple[str, str]:
@@ -540,24 +535,72 @@ def bearer(request) -> tuple[str, str]:
     return aid, digest_of(secret)
 
 
-@app.post(AGENT_PREFIX + "connect", status_code=201, operation_id="connectAgent")
-async def connect_agent(data: AgentHello, request: Request):
-    aid, digest = bearer(request)
+# Logins waiting for their code to be typed into the web page.
+logins = pairing.Logins()
+
+
+@app.post(AGENT_PREFIX + "login", status_code=201, operation_id="startLogin")
+async def start_login(data: AgentHello):
     secret = secrets.token_urlsafe(32)
-    expires = measurement.expiry(AGENT_MINUTES)
-    agent = Agent(sha256=digest_of(secret), expires_at=expires, **data.model_dump())
+    started = logins.start(data, digest_of(secret))
+    if not started:
+        raise HTTPException(429, detail="Too many computers are waiting to connect. Retry in a few minutes.")
+    code, expires = started
+    return {"code": code, "secret": secret, "expires_at": expires}
 
-    def code_matches(found):
-        return found and found.get("measure_code") and secrets.compare_digest(found["measure_code"]["sha256"], digest)
 
-    found = await change_analysis(request, aid, measurement.snapshot, write=False)
-    if not code_matches(found):
+@app.post(LOGIN_STATUS_PATH, operation_id="getLoginStatus")
+async def login_status(request: Request):
+    code, digest = bearer(request)
+    login = logins.find(code)
+    if not login or not secrets.compare_digest(login.secret_sha256, digest):
         raise refused()
-    # A wrong project is refused before the code is used up.
-    measurement.check_services(Analysis.model_validate(found), [data.entry_service, *data.targets])
-    if not await change_analysis(request, aid, measurement.connect, digest, agent.model_dump()):
-        raise refused()
-    return {"token": f"{aid}.{secret}", "expires_at": expires}
+    # Repeated until the code expires, so a lost reply does not strand the tool.
+    return login.connection or {"token": None, "expires_at": None}
+
+
+async def computer_analysis(request, hello: AgentHello) -> Analysis:
+    """The record for a project connected without its source, reused while it lasts long enough."""
+    names = ",".join([hello.entry_service, *sorted({*hello.targets, *hello.callers})])
+    fingerprint = digest_of(f"{measurement.COMPUTER}:{names}")
+    storage = request.app.state.storage
+    for row in await storage.run(store.list_analyses, request.state.owner):
+        if (row["source_type"] == measurement.COMPUTER and row["fingerprint"] == fingerprint
+                and row["expires_at"] >= measurement.expiry(AGENT_MINUTES)):
+            return Analysis.model_validate(row)
+    created = measurement.computer_analysis(hello, fingerprint)
+    try:
+        await storage.run(store.save_analysis, request.state.owner, created.model_dump(), mutation=True)
+    except ValueError as exc:
+        raise InputError(str(exc)) from exc
+    return created
+
+
+@app.post("/api/v1/connections", status_code=201, operation_id="connectComputer")
+async def connect_computer(data: ConnectRequest, request: Request):
+    login = logins.claim(pairing.normalize(data.code))
+    if not login:
+        raise InputError("That code is wrong, already used or expired. Run the login command again")
+    connected = False
+    try:
+        hello = login.hello
+        if data.analysis_id:
+            analysis = await owned(request, data.analysis_id)
+        else:
+            analysis = await computer_analysis(request, hello)
+        # A wrong project is refused without using up the code.
+        measurement.check_services(analysis, [hello.entry_service, *hello.targets, *hello.callers])
+        secret = secrets.token_urlsafe(32)
+        expires = measurement.expiry(AGENT_MINUTES)
+        agent = Agent(sha256=digest_of(secret), expires_at=expires, **hello.model_dump(exclude={"callers"}))
+        if not await change_analysis(request, analysis.id, measurement.connect, agent.model_dump()):
+            raise HTTPException(404, detail="Analysis not found or expired")
+        connected = True
+    finally:
+        if not connected:
+            login.claimed = False
+    login.connection = {"token": f"{analysis.id}.{secret}", "expires_at": expires}
+    return {"analysis_id": analysis.id}
 
 
 @app.post(AGENT_POLL_PATH, operation_id="pollAgent")
@@ -567,6 +610,14 @@ async def poll_agent(request: Request):
     if not reply:
         raise refused()
     return reply
+
+
+@app.post(AGENT_REPORT_PATH, status_code=201, operation_id="submitProjectReport")
+async def submit_report(data: ProjectReport, request: Request):
+    aid, digest = bearer(request)
+    if not await change_analysis(request, aid, measurement.attach_report, digest, data.model_dump()):
+        raise refused()
+    return {"status": "received"}
 
 
 @app.post(AGENT_PREFIX + "results", status_code=201, operation_id="submitResult")
@@ -616,7 +667,7 @@ def validation():
 @app.get("/api/v1/analyses/{analysisId}/report", operation_id="getReport")
 async def report(analysisId: str, request: Request):
     a = await owned(request, analysisId)
-    return dict(schema_version="1.0", generated_at=utcnow(), analysis=a.model_copy(update={"measure_code": None, "agent": None}),
+    return dict(schema_version="1.0", generated_at=utcnow(), analysis=a.model_copy(update={"agent": None}),
                 simulations=await request.app.state.storage.run(store.simulations, request.state.owner, analysisId),
                 measured_validation=validation_status(), limitations=LIMITATIONS)
 

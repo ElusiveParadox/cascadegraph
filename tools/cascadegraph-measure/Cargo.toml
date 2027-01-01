@@ -1,6 +1,6 @@
 [package]
 name = "cascadegraph-measure"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Measure how many times your own services really retry, and optionally send the counts to CascadeGraph."

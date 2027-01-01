@@ -21,16 +21,16 @@ git clone https://github.com/ElusiveParadox/homebrew-tap
 
    ```sh
    git switch main && git pull
-   git tag measure-v0.2.0 && git push origin measure-v0.2.0
+   git tag measure-v0.3.0 && git push origin measure-v0.3.0
    ```
 
 3. When the workflow has finished, copy the formula into the tap:
 
    ```sh
    cd homebrew-tap
-   gh release download measure-v0.2.0 -R ElusiveParadox/cascadegraph \
+   gh release download measure-v0.3.0 -R ElusiveParadox/cascadegraph \
      -p cascadegraph-measure.rb -D Formula --clobber
-   git add Formula && git commit -m "cascadegraph-measure 0.2.0" && git push
+   git add Formula && git commit -m "cascadegraph-measure 0.3.0" && git push
    ```
 
 4. Check it as a user would:

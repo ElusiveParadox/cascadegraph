@@ -138,12 +138,15 @@ for (const size of sizes) {
         await expect(overlay).toBeVisible();
         const brand = overlay.getByTestId("link-brand");
         const home = overlay.getByTestId("link-nav-home");
+        const connect = overlay.getByTestId("link-nav-connect");
         const validation = overlay.getByTestId("link-nav-validation");
         const help = overlay.getByTestId("link-nav-help");
         const settings = overlay.getByTestId("link-nav-settings");
         await expectKeyboardFocus(brand);
         await page.keyboard.press("Tab");
         await expectKeyboardFocus(home);
+        await page.keyboard.press("Tab");
+        await expectKeyboardFocus(connect);
         await page.keyboard.press("Tab"); // Disabled analysis links are not stops.
         await expectKeyboardFocus(validation);
         await page.keyboard.press("Tab");

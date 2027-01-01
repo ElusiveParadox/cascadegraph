@@ -1,0 +1,347 @@
+{
+ "fingerprint": "00c885917f1c820a17e868dbb971f3e0ee7a7382dfe0c6fc4e97ab9b3419992e",
+ "file_count": 13,
+ "status": "partial",
+ "requested_files": [],
+ "nodes": [
+  {
+   "id": "gateway",
+   "name": "gateway",
+   "startup_dependencies": [
+    "order"
+   ],
+   "evidence": [
+    {
+     "path": "compose.yaml",
+     "line_start": 2,
+     "line_end": 22,
+     "excerpt": "",
+     "sha256": "6f414f7e29544087b759ec7faed7659aefb643db9e88b6cf061ad04c4c2c1322"
+    }
+   ]
+  },
+  {
+   "id": "order",
+   "name": "order",
+   "startup_dependencies": [
+    "inventory"
+   ],
+   "evidence": [
+    {
+     "path": "compose.yaml",
+     "line_start": 23,
+     "line_end": 43,
+     "excerpt": "",
+     "sha256": "6f414f7e29544087b759ec7faed7659aefb643db9e88b6cf061ad04c4c2c1322"
+    }
+   ]
+  },
+  {
+   "id": "inventory",
+   "name": "inventory",
+   "startup_dependencies": [],
+   "evidence": [
+    {
+     "path": "compose.yaml",
+     "line_start": 44,
+     "line_end": 60,
+     "excerpt": "",
+     "sha256": "6f414f7e29544087b759ec7faed7659aefb643db9e88b6cf061ad04c4c2c1322"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "id": "gateway--order",
+   "source": "gateway",
+   "target": "order",
+   "evidence_kind": "explicit_topology",
+   "confirmed": false,
+   "policy_ids": [
+    "67edf5f052a38245432dc5b6"
+   ],
+   "evidence": [
+    {
+     "path": "cascadegraph.yaml",
+     "line_start": 1,
+     "line_end": 8,
+     "excerpt": "",
+     "sha256": "899172050b2b8ca148967166c76d3499ddb385ea537908a090dd8b7ca6a48714"
+    }
+   ],
+   "confirmation_note": null
+  },
+  {
+   "id": "order--inventory",
+   "source": "order",
+   "target": "inventory",
+   "evidence_kind": "explicit_topology",
+   "confirmed": false,
+   "policy_ids": [
+    "567632ccaa849814c1788aed"
+   ],
+   "evidence": [
+    {
+     "path": "cascadegraph.yaml",
+     "line_start": 1,
+     "line_end": 8,
+     "excerpt": "",
+     "sha256": "899172050b2b8ca148967166c76d3499ddb385ea537908a090dd8b7ca6a48714"
+    }
+   ],
+   "confirmation_note": null
+  }
+ ],
+ "policies": [
+  {
+   "id": "67edf5f052a38245432dc5b6",
+   "framework": "tenacity",
+   "symbol": "call_order",
+   "service_id": "gateway",
+   "edge_id": "gateway--order",
+   "source_semantics": "total_attempts",
+   "source_value": 3,
+   "max_total_attempts": 3,
+   "retry_on": [
+    "exception",
+    "timeout",
+    "connect",
+    "5xx"
+   ],
+   "backoff": {
+    "kind": "fixed",
+    "delay_ms": 50.0,
+    "multiplier": 2.0,
+    "cap_ms": null,
+    "jitter_ms": 0.0
+   },
+   "per_attempt_timeout_ms": 500.0,
+   "overall_deadline_ms": null,
+   "resolution_status": "resolved",
+   "extraction_method": "python_ast",
+   "confidence": "deterministic",
+   "evidence": [
+    {
+     "path": "gateway/client.py",
+     "line_start": 7,
+     "line_end": 8,
+     "excerpt": "",
+     "sha256": "d5f07fd5d92bf0a08c629d33e1f64a81a82188faae459d1c0f8c9caa095ce725"
+    },
+    {
+     "path": "gateway/client.py",
+     "line_start": 10,
+     "line_end": 14,
+     "excerpt": "",
+     "sha256": "d5f07fd5d92bf0a08c629d33e1f64a81a82188faae459d1c0f8c9caa095ce725"
+    }
+   ],
+   "unresolved": [],
+   "confirmed": false,
+   "confirmation_note": null,
+   "category_limits": {},
+   "allowed_methods": null
+  },
+  {
+   "id": "c0cbc71cc96451479e567939",
+   "framework": "istio",
+   "symbol": "route_0",
+   "service_id": null,
+   "edge_id": null,
+   "source_semantics": "istio_retry_count",
+   "source_value": 2,
+   "max_total_attempts": 3,
+   "retry_on": [
+    "5xx",
+    "connect"
+   ],
+   "backoff": {
+    "kind": "unknown",
+    "delay_ms": null,
+    "multiplier": 2.0,
+    "cap_ms": null,
+    "jitter_ms": 0.0
+   },
+   "per_attempt_timeout_ms": 200.0,
+   "overall_deadline_ms": 2000.0,
+   "resolution_status": "partially_resolved",
+   "extraction_method": "yaml",
+   "confidence": "deterministic",
+   "evidence": [
+    {
+     "path": "istio-example.yaml",
+     "line_start": 13,
+     "line_end": 15,
+     "excerpt": "",
+     "sha256": "7e0a543857ad9cae8dc04eb159e41a39cb778ed75a27291c1b24defc213ac18b"
+    }
+   ],
+   "unresolved": [
+    "Istio proxy backoff is not statically configured; supply a confirmed policy before binding"
+   ],
+   "confirmed": false,
+   "confirmation_note": null,
+   "category_limits": {},
+   "allowed_methods": null
+  },
+  {
+   "id": "567632ccaa849814c1788aed",
+   "framework": "urllib3",
+   "symbol": "INVENTORY_RETRY",
+   "service_id": "order",
+   "edge_id": "order--inventory",
+   "source_semantics": "retries_after_initial",
+   "source_value": 2,
+   "max_total_attempts": 3,
+   "retry_on": [
+    "503",
+    "connect",
+    "timeout"
+   ],
+   "backoff": {
+    "kind": "exponential",
+    "delay_ms": 25.0,
+    "multiplier": 2.0,
+    "cap_ms": 120000.0,
+    "jitter_ms": 0.0
+   },
+   "per_attempt_timeout_ms": 100.0,
+   "overall_deadline_ms": null,
+   "resolution_status": "resolved",
+   "extraction_method": "python_ast",
+   "confidence": "deterministic",
+   "evidence": [
+    {
+     "path": "order/client.py",
+     "line_start": 7,
+     "line_end": 9,
+     "excerpt": "",
+     "sha256": "5b9d914423a7d7445e99358afac35fcbf9bf4c38bee08e55118f66c60bd0db57"
+    },
+    {
+     "path": "order/client.py",
+     "line_start": 15,
+     "line_end": 19,
+     "excerpt": "",
+     "sha256": "5b9d914423a7d7445e99358afac35fcbf9bf4c38bee08e55118f66c60bd0db57"
+    }
+   ],
+   "unresolved": [],
+   "confirmed": false,
+   "confirmation_note": null,
+   "category_limits": {
+    "connect": 2,
+    "read": 2,
+    "status": 2
+   },
+   "allowed_methods": [
+    "GET"
+   ]
+  },
+  {
+   "id": "7784d3527424f2d87cc8a784",
+   "framework": "custom_loop",
+   "symbol": "custom_retry_request",
+   "service_id": "order",
+   "edge_id": null,
+   "source_semantics": "total_attempts",
+   "source_value": null,
+   "max_total_attempts": null,
+   "retry_on": [],
+   "backoff": {
+    "kind": "unknown",
+    "delay_ms": null,
+    "multiplier": 2.0,
+    "cap_ms": null,
+    "jitter_ms": 0.0
+   },
+   "per_attempt_timeout_ms": null,
+   "overall_deadline_ms": null,
+   "resolution_status": "unresolved",
+   "extraction_method": "ai",
+   "confidence": "unverified",
+   "evidence": [
+    {
+     "path": "order/custom_retry.py",
+     "line_start": 7,
+     "line_end": 16,
+     "excerpt": "",
+     "sha256": "6e4772008e3cc4df884c2dd892e71990dcad5344a87d77e172dcdd97bdb4c03a"
+    }
+   ],
+   "unresolved": [
+    "AI extraction was not enabled; this custom loop remains unknown"
+   ],
+   "confirmed": false,
+   "confirmation_note": null,
+   "category_limits": {},
+   "allowed_methods": null
+  }
+ ],
+ "findings": [
+  {
+   "severity": "error",
+   "title": "Privileged container",
+   "detail": "inventory: privileged: true gives the container close to full control of the host. Remove it.",
+   "category": "security",
+   "evidence": [
+    {
+     "path": "compose.yaml",
+     "line_start": 45,
+     "line_end": 45,
+     "excerpt": "",
+     "sha256": "6f414f7e29544087b759ec7faed7659aefb643db9e88b6cf061ad04c4c2c1322"
+    }
+   ]
+  },
+  {
+   "severity": "info",
+   "title": "Multiple attempts configured",
+   "detail": "Extracted call_order permits up to 3 total attempts; amplification depends on eligibility, deadlines and topology.",
+   "category": "analysis",
+   "evidence": []
+  },
+  {
+   "severity": "warning",
+   "title": "Policy needs review",
+   "detail": "istio route_0: Istio proxy backoff is not statically configured; supply a confirmed policy before binding",
+   "category": "analysis",
+   "evidence": []
+  },
+  {
+   "severity": "info",
+   "title": "Multiple attempts configured",
+   "detail": "Extracted route_0 permits up to 3 total attempts; amplification depends on eligibility, deadlines and topology.",
+   "category": "analysis",
+   "evidence": []
+  },
+  {
+   "severity": "info",
+   "title": "Multiple attempts configured",
+   "detail": "Extracted INVENTORY_RETRY permits up to 3 total attempts; amplification depends on eligibility, deadlines and topology.",
+   "category": "analysis",
+   "evidence": []
+  },
+  {
+   "severity": "warning",
+   "title": "Policy needs review",
+   "detail": "custom_loop custom_retry_request: AI extraction was not enabled; this custom loop remains unknown",
+   "category": "analysis",
+   "evidence": []
+  }
+ ],
+ "stages": [
+  "Input bounded and filtered",
+  "Compose services parsed",
+  "Compose security checks completed",
+  "Supported policies extracted with source evidence",
+  "Original retry semantics normalized",
+  "Evidence-labelled graph assembled"
+ ],
+ "assumptions": [
+  "Static references and explicit declarations are not observations of runtime traffic.",
+  "Analyzed on the owner's computer. The server received these results, not the source, and cannot verify them.",
+  "Analyses expire after 24 hours."
+ ]
+}

@@ -1,18 +1,20 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { useParams } from "wouter";
+import { Link, useParams } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  getGetAnalysisQueryKey, useCreateMeasurementCode, useCreateTestRun, useDisconnectAgent, useGetAnalysis,
-  type Agent, type Analysis, type MeasuredScenario, type MeasurementCode, type StressRun, type TestRequest, type UserMeasurement,
+  getGetAnalysisQueryKey, useCreateTestRun, useDisconnectAgent, useGetAnalysis,
+  type Agent, type Analysis, type MeasuredScenario, type StressRun, type TestRequest, type UserMeasurement,
 } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Command } from "@/components/command";
+import { ConnectForm } from "@/components/connect-form";
 import { WithAnalysis } from "@/components/analysis-loader";
 import { EmptyState, ErrorPanel, PageHeader, Panel, Tag } from "@/components/common";
+import { INSTALL, loginCommand } from "@/lib/tool";
 import { fmtDate, fmtNum } from "@/lib/workspace";
 
-const INSTALL = "brew install elusiveparadox/tap/cascadegraph-measure";
 // No quotes or shell syntax can pass, so single-quoting the value is enough.
 const REQUEST_PATH = /^\/[A-Za-z0-9._~/?=&%-]{0,200}$/;
 const SERVICE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
@@ -33,19 +35,6 @@ function linkState(agent: Agent | null | undefined, now: number): Link {
   if (agent.job?.status === "running" && now - Date.parse(agent.job.started_at ?? "") < 360_000) return "running";
   if (!agent.last_seen) return "starting";
   return now - Date.parse(agent.last_seen) < SILENT_MS ? "ready" : "silent";
-}
-
-function Command({ text, testId }: { text: string; testId: string }) {
-  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
-  const copy = () => navigator.clipboard.writeText(text).then(() => setCopied("yes"), () => setCopied("no"));
-  return (
-    <div className="space-y-1.5">
-      <pre className="num code-surface whitespace-pre-wrap break-all rounded-sm p-3 text-[12px] leading-5" data-testid={testId}>{text}</pre>
-      <Button size="sm" variant="outline" onClick={copy} data-testid={`${testId}-copy`}>
-        {copied === "yes" ? "Copied" : copied === "no" ? "Copy failed, select the text" : "Copy"}
-      </Button>
-    </div>
-  );
 }
 
 function faultLabel(s: { fault?: string; target?: string | null; delay_ms?: number | null }) {
@@ -245,43 +234,34 @@ const STATUS: Record<Exclude<Link, "none">, string> = {
   starting: "Connected. Your computer is building and starting the services.",
   ready: "Connected and ready for tests.",
   running: "Running a test.",
-  silent: "Your computer stopped responding. Check the terminal, or disconnect and create a new command.",
+  silent: "Your computer stopped responding. Check the terminal, or disconnect and run the login command again.",
 };
 
 function MeasureView({ analysis }: { analysis: Analysis }) {
   const [path, setPath] = useState("");
-  const [issued, setIssued] = useState<MeasurementCode | null>(null);
   const [now, setNow] = useState(Date.now);
   const cache = useQueryClient();
   const refresh = () => cache.invalidateQueries({ queryKey: getGetAnalysisQueryKey(analysis.id) });
-  const create = useCreateMeasurementCode({ mutation: { onSuccess: setIssued } });
   const run = useCreateTestRun({ mutation: { onSuccess: refresh } });
-  const disconnect = useDisconnectAgent({ mutation: { onSuccess: () => { setIssued(null); return refresh(); } } });
+  const disconnect = useDisconnectAgent({ mutation: { onSuccess: refresh } });
 
   const agent = analysis.agent;
   const link = linkState(agent, now);
   const busy = link === "running" || (!!agent?.job && now - Date.parse(agent.job.created_at) < SILENT_MS);
   // Shares the loader's cache entry, so the page follows the connected computer.
-  const interval = issued || busy || link === "starting" ? 3000 : link === "none" ? false : 10_000;
+  const interval = busy || link === "starting" ? 3000 : link === "none" ? false : 10_000;
   useGetAnalysis(analysis.id, { query: { queryKey: getGetAnalysisQueryKey(analysis.id), refetchInterval: interval } });
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(timer);
   }, []);
-  // A connection uses the code up; an unused one expires.
-  useEffect(() => {
-    if (issued && (agent || Date.parse(issued.expires_at) <= now)) setIssued(null);
-  }, [agent, issued, now]);
 
   const valid = REQUEST_PATH.test(path);
   const entry = entryService(analysis);
-  const command = issued && valid
-    ? `cascadegraph-measure connect --path '${path}'${entry ? ` --entry ${entry}` : ""} --server ${window.location.origin} --code ${issued.code}`
-    : null;
   return (
     <>
       <PageHeader kicker="measure" title="Test your running services">
-        Connect your project, then start stress tests and retry checks from this page. Your services run in Docker on your own computer, and only numbers come back.
+        Connect your project, then start stress tests and retry checks from this page. Your services run in Docker on your own computer, and your source code stays there.
       </PageHeader>
       <Panel title="1. Install once">
         <p className="mb-3 text-sm text-muted-foreground">Needs macOS, Homebrew and Docker Desktop. Nothing is added to your project folder.</p>
@@ -297,31 +277,23 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
             <Button size="sm" variant="outline" onClick={() => disconnect.mutate({ analysisId: analysis.id })} disabled={disconnect.isPending} data-testid="button-disconnect">Disconnect</Button>
           </div>
         ) : (
-          <>
-            <form className="flex flex-col gap-2 sm:flex-row sm:items-end" onSubmit={(e) => { e.preventDefault(); if (valid) create.mutate({ analysisId: analysis.id }); }}>
-              <div className="min-w-0 flex-1">
-                <Field label="Request path to test (a GET that reaches your other services)">
-                  <Input value={path} onChange={(e) => setPath(e.target.value.trim())} placeholder="/checkout/1" aria-invalid={path !== "" && !valid} data-testid="input-measure-path" />
-                </Field>
-              </div>
-              <Button type="submit" disabled={!valid || create.isPending} data-testid="button-create-code">
-                {create.isPending ? "Creating" : issued ? "New code" : "Create command"}
-              </Button>
-            </form>
-            {path !== "" && !valid && <p className="mt-2 text-xs tone-warn-text" role="alert">Start with / and use only letters, digits and . _ ~ / ? = &amp; % -</p>}
-            {command && (
-              <div className="mt-4 space-y-2">
+          <div className="space-y-4">
+            <Field label="Request path to test (a GET that reaches your other services)">
+              <Input value={path} onChange={(e) => setPath(e.target.value.trim())} placeholder="/checkout/1" aria-invalid={path !== "" && !valid} data-testid="input-measure-path" />
+            </Field>
+            {path !== "" && !valid && <p className="text-xs tone-warn-text" role="alert">Start with / and use only letters, digits and . _ ~ / ? = &amp; % -</p>}
+            {valid && (
+              <div className="space-y-2">
                 <p className="text-sm">Run this in your project folder, with Docker Desktop running:</p>
-                <Command text={command} testId="text-measure-command" />
-                <p className="text-xs text-muted-foreground">The code works once and expires {fmtDate(issued!.expires_at)}. This page updates when your computer connects.</p>
+                <Command text={loginCommand(path, entry)} testId="text-measure-command" />
               </div>
             )}
-          </>
+            <ConnectForm analysisId={analysis.id} />
+          </div>
         )}
-        {create.isError && <div className="mt-3"><ErrorPanel error={create.error} title="Could not create a code" /></div>}
         {disconnect.isError && <div className="mt-3"><ErrorPanel error={disconnect.error} title="Could not disconnect" /></div>}
         <p className="mt-4 text-xs text-muted-foreground">
-          The tool builds and runs your project's code on your computer, so use it only on code you trust. CascadeGraph's server does not run it. This page chooses only how much load to send and which service fails. Source code, the request path, headers, bodies and environment values are not sent.
+          The tool builds and runs your project's code on your computer, so use it only on code you trust. CascadeGraph's server does not run it. The tool also reads the project there, in a container with no network, and sends what it finds: service names and calls, retry settings, security findings, and the file names, line numbers and function names behind them. This page chooses only how much load to send and which service fails. Source code, the request path, headers, bodies and environment values are not sent.
         </p>
       </Panel>
       {agent && (link === "ready" || link === "running") && (
@@ -331,6 +303,16 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
           {agent.last_error && <p className="mt-3 text-sm tone-warn-text" role="alert">The last test did not finish: {agent.last_error}</p>}
         </Panel>
       )}
+      {analysis.local_fingerprint && (
+        <Panel title="What your computer found">
+          <div className="flex flex-wrap gap-2" data-testid="section-local-analysis">
+            <Button asChild size="sm" variant="outline"><Link href={`/analyses/${analysis.id}`} data-testid="link-local-graph">Service graph</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={`/simulation/${analysis.id}`} data-testid="link-local-simulation">Simulation</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={`/security/${analysis.id}`} data-testid="link-local-security">Security</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={`/reports/${analysis.id}`} data-testid="link-local-report">Report</Link></Button>
+          </div>
+        </Panel>
+      )}
       <Results m={analysis.user_measurement} runs={analysis.stress_runs ?? []} />
     </>
   );
@@ -338,5 +320,5 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
 
 export default function MeasurePage() {
   const { id } = useParams<{ id: string }>();
-  return <WithAnalysis id={id}>{(a) => <MeasureView key={a.id} analysis={a} />}</WithAnalysis>;
+  return <WithAnalysis id={id} needsSource={false}>{(a) => <MeasureView key={a.id} analysis={a} />}</WithAnalysis>;
 }

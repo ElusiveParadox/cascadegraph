@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 from urllib.parse import urlparse
 
-from .ai import extract_custom_loop
+from .custom_loop import extract_custom_loop
 from .models import Analysis, DependencyEdge, Finding, ServiceNode
 from .parsers import client_calls, evidence, istio_policies, python_policies, yaml_service_evidence
 from .security import InputError, digest, safe_yaml
