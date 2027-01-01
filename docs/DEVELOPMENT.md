@@ -1,5 +1,5 @@
 # Development
-Read root AGENTS.md and relevant scoped instructions first. Keep Python core,
+Keep Python core,
 boundary, storage, parsers and AI separate. Do not execute uploads or install their
 dependencies. Restore frozen pnpm/uv lockfiles; use managed workflows for preview.
 

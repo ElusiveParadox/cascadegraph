@@ -1,5 +1,5 @@
 # Contributing
-Start with AGENTS.md, architecture, semantics and limitations. Open a focused
+Start with the architecture, semantics and limitations. Open a focused
 feature PR. Include expected behavior, source fixtures, tests, security implications
 and documentation changes. Keep unsupported constructs visibly unresolved.
 Run the frozen-lockfile local checks and wait for all required GitHub checks.
