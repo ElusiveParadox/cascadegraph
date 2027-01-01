@@ -6,7 +6,6 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export interface AgentConnection {
-  token: string;
-  expires_at: string;
+export interface ComputerConnection {
+  analysis_id: string;
 }

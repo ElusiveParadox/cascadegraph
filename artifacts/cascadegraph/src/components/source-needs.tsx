@@ -12,6 +12,7 @@ export function SourceNeeds({ analysis }: { analysis: Analysis }) {
     query.set("ref", repository.commit_sha);
     query.set("project", repository.project_path);
   }
+  const local = analysis.source_type === "computer";
   if (!repository && needed.length === 0) return null;
   return (
     <Panel title={needed.length ? "Additional source needed" : "Repository snapshot"} className={needed.length ? "border-chart-3/50" : undefined}>
@@ -23,8 +24,12 @@ export function SourceNeeds({ analysis }: { analysis: Analysis }) {
       {needed.length > 0 && <div className="space-y-3">
         <p className="text-sm text-muted-foreground">Analysis has started, but the following evidence is missing or ambiguous. No service calls or retry values will be invented.</p>
         <ul className="list-inside list-disc space-y-1 text-xs" data-testid="list-requested-files">{needed.map(item => <li key={item}>{item}</li>)}</ul>
-        <Button asChild size="sm" variant="outline"><Link href={`/?${query}`} data-testid="link-add-source-files">Add source files / choose project folder</Link></Button>
-        <p className="text-[11px] text-muted-foreground">This starts a new analysis. Raw sources are not retained; a public repository is re-fetched at the same commit and your files are merged for that request only. For an archive/files-only analysis, select all necessary source files again.</p>
+        {local ? (
+          <p className="text-[11px] text-muted-foreground">Add what is missing to your project, then run the login command again.</p>
+        ) : <>
+          <Button asChild size="sm" variant="outline"><Link href={`/?${query}`} data-testid="link-add-source-files">Add source files / choose project folder</Link></Button>
+          <p className="text-[11px] text-muted-foreground">This starts a new analysis. Raw sources are not retained; a public repository is re-fetched at the same commit and your files are merged for that request only. For an archive/files-only analysis, select all necessary source files again.</p>
+        </>}
       </div>}
     </Panel>
   );

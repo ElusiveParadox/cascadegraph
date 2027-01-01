@@ -30,7 +30,7 @@ test("serious Compose problems are highlighted without showing secret values", a
   await expect(page).toHaveURL(/\/analyses\/[^/]+$/);
   const id = new URL(page.url()).pathname.split("/").pop()!;
   try {
-    // Neither the service graph nor the report repeats the security warnings. Source evidence stays.
+    // The service graph does not repeat the security warnings; the report lists them.
     await expect(page.getByTestId("text-stat-services")).toBeVisible();
     await expect(page.getByRole("main")).not.toContainText(/Privileged container|Secret written|Security problems|security checks/i);
 
@@ -48,7 +48,8 @@ test("serious Compose problems are highlighted without showing secret values", a
 
     await page.goto(`/reports/${id}`);
     await expect(page.getByTestId("button-download-report")).toBeVisible();
-    await expect(page.getByRole("main")).not.toContainText("Privileged container");
+    await expect(page.getByTestId("list-report-security")).toContainText("Privileged container");
+    await expect(page.getByRole("main")).not.toContainText("e2e-fake");
   } finally {
     await page.request.delete(`/api/v1/analyses/${id}`);
   }

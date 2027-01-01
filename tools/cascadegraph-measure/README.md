@@ -19,15 +19,21 @@ in [packaging/homebrew](../../packaging/homebrew/README.md).
 
 ## Use with CascadeGraph
 
-Open your analysis, choose **Measure**, enter a request path and run the command
-shown there in your project folder:
+In your project folder, run this with the address of your CascadeGraph site and a
+`GET` path that reaches your other services:
 
 ```sh
-cascadegraph-measure connect --path /checkout/1 --server https://… --code …
+cascadegraph-measure login --server https://… --path /checkout/1
 ```
 
-The one-time code expires after 30 minutes. Once connected, start tests from the
-page. The connection ends when you press Ctrl+C, choose **Disconnect**, after 15
+The tool asks before starting anything, then shows a 12-character code. Sign in on
+the site, choose **Connect computer** and enter the code within 10 minutes. No
+source upload is needed: after you connect, the service graph, simulation, security
+and report pages are filled from what the tool read on your computer. To compare the counts with a prediction, open an analysis,
+choose **Measure** and enter the code there instead.
+
+Only enter a code that your own terminal is showing. Once connected, start tests
+from the page. The connection ends when you press Ctrl+C, choose **Disconnect**, after 15
 minutes without a test, or after an hour.
 
 | Test | What it does |
@@ -50,8 +56,12 @@ Runs the retry check and prints the counts. Nothing is sent.
 2. Finds settings like `ORDERS_URL: http://orders:8000` and points each at a
    counting proxy on `127.0.0.1`. Calls made any other way are not counted.
 3. Asks before starting anything.
-4. Builds and starts the services, then runs the tests.
-5. Removes the containers, volumes, networks and images it built.
+4. With `login`, reads your project for the site's pages, in a container with no
+   network and a read-only copy of the folder. This needs to pull a Python image the
+   first time.
+5. Builds and starts the services, then runs the tests.
+6. Removes the containers, volumes, networks and images it built for your services.
+   The `cascadegraph-analyzer` image is kept for the next run.
 
 ## Safety
 
@@ -69,13 +79,20 @@ Runs the retry check and prints the counts. Nothing is sent.
 - Ports are published on `127.0.0.1` only.
 - Docker does not inherit your shell variables. Name the ones the Compose file
   needs with `--pass-env NAME`.
-- Only service names, call counts, status codes and durations are sent. While
-  connected, they are sent after each test without asking again. Source code,
-  the request path, headers, bodies and environment values are not sent.
+- `login` sends two things. Once connected, what was read from your project:
+  service names and who calls whom, retry and timeout settings, security findings,
+  and the file names, line numbers and function names behind them. After each test,
+  without asking again: service names, call counts, status codes and durations.
+  Source code, the request path, headers, bodies and environment values are not
+  sent.
+- Retry code is read in Python and in Istio YAML. Services in other languages still
+  appear, with their security findings and the calls named in `_URL` settings, but
+  without retry policies, so they cannot be simulated. A `cascadegraph.yaml` file
+  can declare the policies.
 - The connection uses HTTPS (plain HTTP is accepted for `localhost`).
 
-CascadeGraph cannot check that uploaded numbers are genuine, so it shows them as
-unverified.
+CascadeGraph cannot check that uploaded numbers or analysis results are genuine,
+so it shows them as unverified.
 
 ## Develop
 

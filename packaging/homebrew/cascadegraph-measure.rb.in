@@ -22,8 +22,8 @@ class CascadegraphMeasure < Formula
 
   def caveats
     <<~EOS
-      Needs Docker Desktop, running. Use it in your project folder with the
-      command shown on CascadeGraph's Measure tab.
+      Needs Docker Desktop, running. In your project folder, run the
+      "cascadegraph-measure login" command shown on your CascadeGraph site.
     EOS
   end
 

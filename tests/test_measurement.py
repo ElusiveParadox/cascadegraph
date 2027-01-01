@@ -1,15 +1,14 @@
-"""The one-time code, the connected tool, queued tests and the like-for-like prediction."""
+"""The login code, the connected tool, queued tests and the like-for-like prediction."""
 
 import asyncio
-import hashlib
 from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
-from cascadegraph_runtime import store
+from cascadegraph_runtime import pairing, store
 from cascadegraph_runtime.analysis import analyze
-from cascadegraph_runtime.app import app, lifespan
+from cascadegraph_runtime.app import app, lifespan, logins
 
 CLIENT = """import os
 import requests
@@ -70,6 +69,7 @@ def database(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_ENABLED", "false")
     # Fresh middleware state, so one test's requests do not count against the next.
     app.middleware_stack = None
+    logins.pending.clear()
 
 
 async def with_shop(check):
@@ -86,12 +86,6 @@ async def with_shop(check):
                 await check(browser, tool, result.id)
 
 
-async def new_code(browser, aid):
-    response = await browser.post(f"/api/v1/analyses/{aid}/measurement-code")
-    assert response.status_code == 201
-    return response.json()["code"]
-
-
 HELLO = {"tool_version": "0.2.0", "entry_service": "gateway", "targets": ["inventory", "orders"]}
 
 
@@ -99,8 +93,18 @@ def bearer(code):
     return {"Authorization": f"Bearer {code}"}
 
 
-def connect(tool, code, hello=HELLO):
-    return tool.post("/api/v1/agent/connect", json=hello, headers=bearer(code))
+async def login(tool, hello=HELLO):
+    response = await tool.post("/api/v1/agent/login", json=hello)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def status(tool, started):
+    return tool.post("/api/v1/agent/login/status", headers=bearer(f"{started['code']}.{started['secret']}"))
+
+
+def claim(browser, code, aid=None):
+    return browser.post("/api/v1/connections", json={"code": code, "analysis_id": aid})
 
 
 def poll(tool, token):
@@ -112,9 +116,10 @@ def results(tool, token, body):
 
 
 async def connected(browser, tool, aid):
-    response = await connect(tool, await new_code(browser, aid))
+    started = await login(tool)
+    response = await claim(browser, started["code"], aid)
     assert response.status_code == 201, response.text
-    token = response.json()["token"]
+    token = (await status(tool, started)).json()["token"]
     assert (await poll(tool, token)).json() == {"job": None}
     return token
 
@@ -165,7 +170,7 @@ def test_retry_check_runs_through_the_connection_and_matches_the_prediction():
         assert not tool.cookies, "the tool gets no browser session"
 
         stored = await read(browser, aid)
-        assert stored["measure_code"] is None and stored["agent"]["job"] is None
+        assert stored["agent"]["job"] is None
         predicted = [s["predicted"] for s in stored["user_measurement"]["scenarios"]]
         assert predicted == [
             {"inventory": 1, "orders": 1},
@@ -195,30 +200,105 @@ def test_stress_results_carry_the_test_settings_and_keep_the_latest_five():
     asyncio.run(with_shop(check))
 
 
-def test_wrong_replaced_and_expired_codes_are_refused():
+def test_a_login_code_is_twelve_capitals_and_digits_and_waits_for_the_user():
     async def check(browser, tool, aid):
-        old = await new_code(browser, aid)
-        code = await new_code(browser, aid)
-        for bad in (old, code[:-2] + "xx", "nonsense", f"{aid}.", "other." + code.split(".")[1]):
-            assert (await connect(tool, bad)).status_code == 401, bad
-        assert (await tool.post("/api/v1/agent/connect", json=HELLO)).status_code == 401
-
-        data = await read(browser, aid)
-        assert hashlib.sha256(code.split(".")[1].encode()).hexdigest() == data["measure_code"]["sha256"]
-        data["measure_code"]["expires_at"] = LONG_AGO
-        await app.state.storage.run(store.save_analysis, browser.cookies["cg_session"], data, mutation=True)
-        assert (await connect(tool, code)).status_code == 401
+        started = await login(tool)
+        assert len(started["code"]) == 12 and set(started["code"]) <= set(pairing.ALPHABET)
+        assert (await status(tool, started)).json() == {"token": None, "expires_at": None}
+        # Typed in lower case and in groups, as a person might.
+        typed = f" {started['code'][:4]}-{started['code'][4:8]} {started['code'][8:]} ".lower()
+        assert (await claim(browser, typed, aid)).json() == {"analysis_id": aid}
+        token = (await status(tool, started)).json()["token"]
+        # A lost reply does not strand the tool.
+        assert (await status(tool, started)).json()["token"] == token
+        assert (await poll(tool, token)).json() == {"job": None}
 
     asyncio.run(with_shop(check))
 
 
-def test_a_code_works_once_and_survives_the_wrong_project():
+def test_the_code_alone_cannot_collect_the_token():
     async def check(browser, tool, aid):
-        code = await new_code(browser, aid)
-        assert (await connect(tool, code, {**HELLO, "targets": ["payments"]})).status_code == 422
-        assert (await connect(tool, code)).status_code == 201
-        assert (await connect(tool, code)).status_code == 401
-        assert (await poll(tool, code)).status_code == 401, "the code is not the connection token"
+        started = await login(tool)
+        assert (await claim(browser, started["code"], aid)).status_code == 201
+        for secret in ("guess", started["code"]):
+            assert (await status(tool, {**started, "secret": secret})).status_code == 401
+        assert (await poll(tool, f"{aid}.{started['secret']}")).status_code == 401
+
+    asyncio.run(with_shop(check))
+
+
+def test_wrong_used_and_expired_codes_are_refused():
+    async def check(browser, tool, aid):
+        started = await login(tool)
+        assert (await claim(browser, "A" * 12, aid)).status_code == 422
+        assert (await claim(browser, started["code"], aid)).status_code == 201
+        assert (await claim(browser, started["code"], aid)).status_code == 422
+        late = await login(tool)
+        logins.pending[late["code"]].expires_at = datetime.now(UTC)
+        assert (await claim(browser, late["code"], aid)).status_code == 422
+        assert (await status(tool, late)).status_code == 401
+
+    asyncio.run(with_shop(check))
+
+
+def test_the_wrong_project_does_not_use_up_the_code():
+    async def check(browser, tool, aid):
+        for hello in ({**HELLO, "targets": ["payments"]}, {**HELLO, "callers": ["cron"]}):
+            started = await login(tool, hello)
+            assert (await claim(browser, started["code"], aid)).status_code == 422
+            assert (await read(browser, aid))["agent"] is None
+            # Still usable for a project it does match: here, one without uploaded source.
+            assert (await claim(browser, started["code"])).status_code == 201
+
+    asyncio.run(with_shop(check))
+
+
+def test_a_computer_connects_without_uploading_source():
+    async def check(browser, tool, _):
+        hello = {**HELLO, "callers": ["gateway", "orders", "worker"]}
+        started = await login(tool, hello)
+        response = await claim(browser, started["code"])
+        assert response.status_code == 201, response.text
+        aid = response.json()["analysis_id"]
+        stored = await read(browser, aid)
+        assert stored["source_type"] == "computer" and stored["file_count"] == 0
+        assert [node["id"] for node in stored["nodes"]] == ["gateway", "inventory", "orders", "worker"]
+        token = (await status(tool, started)).json()["token"]
+        await poll(tool, token)
+
+        job = (await run_test(browser, aid, kind="retries", requests=2)).json()
+        await poll(tool, token)
+        response = await results(tool, token, {"job_id": job["id"], "retries": payload()})
+        assert response.status_code == 201, response.text
+        measured = (await read(browser, aid))["user_measurement"]
+        assert measured["prediction_unavailable"] and all(s["predicted"] is None for s in measured["scenarios"])
+
+        # Logging in again returns to the same record, with its results.
+        again = await login(tool, hello)
+        assert (await claim(browser, again["code"])).json() == {"analysis_id": aid}
+        assert (await read(browser, aid))["user_measurement"]
+        assert (await poll(tool, token)).status_code == 401
+
+    asyncio.run(with_shop(check))
+
+
+def test_too_many_waiting_logins_are_refused(monkeypatch):
+    monkeypatch.setattr(pairing, "CAPACITY", 2)
+
+    async def check(browser, tool, aid):
+        await login(tool)
+        await login(tool)
+        assert (await tool.post("/api/v1/agent/login", json=HELLO)).status_code == 429
+
+    asyncio.run(with_shop(check))
+
+
+def test_an_analysis_stored_with_the_old_command_code_still_opens():
+    async def check(browser, tool, aid):
+        data = await read(browser, aid)
+        data["measure_code"] = None
+        await app.state.storage.run(store.save_analysis, browser.cookies["cg_session"], data, mutation=True)
+        assert (await browser.get(f"/api/v1/analyses/{aid}")).status_code == 200
 
     asyncio.run(with_shop(check))
 
@@ -226,8 +306,9 @@ def test_a_code_works_once_and_survives_the_wrong_project():
 def test_tests_need_a_live_connection_and_run_one_at_a_time():
     async def check(browser, tool, aid):
         assert (await run_test(browser, aid, **STRESS)).status_code == 409
-        response = await connect(tool, await new_code(browser, aid))
-        token = response.json()["token"]
+        started = await login(tool)
+        await claim(browser, started["code"], aid)
+        token = (await status(tool, started)).json()["token"]
         # Connected but not asking for work yet: the services are still starting.
         assert (await run_test(browser, aid, **STRESS)).status_code == 409
         await poll(tool, token)
@@ -275,7 +356,8 @@ def test_either_side_can_disconnect():
 
 def test_only_the_owner_can_control_the_tool():
     async def check(browser, tool, aid):
-        assert (await tool.post(f"/api/v1/analyses/{aid}/measurement-code")).status_code == 404
+        # Another visitor with a code of their own cannot attach to this analysis.
+        assert (await claim(tool, (await login(tool))["code"], aid)).status_code == 404
         await connected(browser, tool, aid)
         assert (await tool.post(f"/api/v1/analyses/{aid}/test-runs", json=STRESS)).status_code == 404
         assert (await tool.delete(f"/api/v1/analyses/{aid}/agent")).status_code == 404

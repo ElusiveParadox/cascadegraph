@@ -205,15 +205,6 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Simulation" }
         "503": { $ref: "#/components/responses/StorageFailure" }
-  /v1/analyses/{analysisId}/measurement-code:
-    parameters:
-      - { name: analysisId, in: path, required: true, schema: { type: string } }
-    post:
-      operationId: createMeasurementCode
-      tags: [measurement]
-      summary: Create a one-time code for the user-run measuring tool
-      responses:
-        "201": { description: "The code, shown once", content: { application/json: { schema: { $ref: "#/components/schemas/MeasurementCode" } } } }
   /v1/analyses/{analysisId}/test-runs:
     parameters:
       - { name: analysisId, in: path, required: true, schema: { type: string } }
@@ -236,18 +227,39 @@ paths:
       summary: End the connection to the tool
       responses:
         "204": { description: Disconnected }
-  /v1/agent/connect:
+  /v1/connections:
     post:
-      operationId: connectAgent
+      operationId: connectComputer
       tags: [measurement]
-      summary: Exchange the one-time code for a connection token
-      description: "Sent as Authorization: Bearer <code>. No session cookie."
+      summary: Connect the computer that is showing a login code
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConnectRequest" } } }
+      responses:
+        "201": { description: Connected, content: { application/json: { schema: { $ref: "#/components/schemas/ComputerConnection" } } } }
+        "404": { description: Analysis not found or expired }
+        "422": { description: "Wrong, used or expired code, or a different project" }
+        "503": { $ref: "#/components/responses/StorageFailure" }
+  /v1/agent/login:
+    post:
+      operationId: startLogin
+      tags: [measurement]
+      summary: The tool asks for a code to show its user
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/AgentHello" } } }
       responses:
-        "201": { description: Connected, content: { application/json: { schema: { $ref: "#/components/schemas/AgentConnection" } } } }
-        "401": { description: "Code is wrong, used or expired" }
+        "201": { description: A code to type into the web page, content: { application/json: { schema: { $ref: "#/components/schemas/AgentLogin" } } } }
+        "429": { description: Too many computers are waiting to connect }
+  /v1/agent/login/status:
+    post:
+      operationId: getLoginStatus
+      tags: [measurement]
+      summary: The tool asks whether its code has been entered
+      description: "Sent as Authorization: Bearer <code>.<secret>."
+      responses:
+        "200": { description: "The connection token, or nulls while waiting", content: { application/json: { schema: { $ref: "#/components/schemas/AgentLoginStatus" } } } }
+        "401": { description: The code has expired }
   /v1/agent/poll:
     post:
       operationId: pollAgent
@@ -257,6 +269,20 @@ paths:
       responses:
         "200": { description: The queued test or null, content: { application/json: { schema: { $ref: "#/components/schemas/AgentWork" } } } }
         "401": { description: The connection has ended }
+  /v1/agent/analysis:
+    post:
+      operationId: submitProjectReport
+      tags: [measurement]
+      summary: Receive the analysis made on the connected computer
+      description: "Sent as Authorization: Bearer <token>. At most 512 KiB, with no source text."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProjectReport" } } }
+      responses:
+        "201": { description: Received; an uploaded analysis is not replaced }
+        "401": { description: The connection has ended }
+        "413": { description: The report is too large }
+        "422": { description: The report is not valid or contains source text }
   /v1/agent/results:
     post:
       operationId: submitResult
@@ -523,12 +549,49 @@ components:
                 - { $ref: "#/components/schemas/Agent" }
                 - { type: "null" }
             stress_runs: { type: array, items: { $ref: "#/components/schemas/StressRun" } }
-    MeasurementCode:
+            local_fingerprint:
+              type: ["string", "null"]
+              description: Set once a connected computer has sent its own analysis of the project
+    ProjectReport:
       type: object
-      required: [code, expires_at]
+      description: Analysis made on the owner's computer. Evidence excerpts must be empty.
+      additionalProperties: false
+      required: [fingerprint, file_count, status]
+      properties:
+        fingerprint: { type: string, pattern: "^[0-9a-f]{64}$" }
+        file_count: { type: integer, minimum: 0, maximum: 2000 }
+        status: { type: string, enum: [succeeded, partial] }
+        requested_files: { type: array, maxItems: 10, items: { type: string, maxLength: 600 } }
+        nodes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/ServiceNode" } }
+        edges: { type: array, maxItems: 40, items: { $ref: "#/components/schemas/DependencyEdge" } }
+        policies: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Policy" } }
+        findings: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/Finding" } }
+        stages: { type: array, maxItems: 20, items: { type: string, maxLength: 600 } }
+        assumptions: { type: array, maxItems: 20, items: { type: string, maxLength: 600 } }
+    ConnectRequest:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, minLength: 12, maxLength: 40 }
+        analysis_id: { type: ["string", "null"], maxLength: 64 }
+    ComputerConnection:
+      type: object
+      required: [analysis_id]
+      properties:
+        analysis_id: { type: string }
+    AgentLogin:
+      type: object
+      required: [code, secret, expires_at]
       properties:
         code: { type: string }
+        secret: { type: string }
         expires_at: { type: string }
+    AgentLoginStatus:
+      type: object
+      required: [token, expires_at]
+      properties:
+        token: { type: ["string", "null"] }
+        expires_at: { type: ["string", "null"] }
     MeasuredCall:
       type: object
       required: [caller, target, attempts]
@@ -610,12 +673,7 @@ components:
         tool_version: { type: string }
         entry_service: { type: string }
         targets: { type: array, items: { type: string }, minItems: 1, maxItems: 8 }
-    AgentConnection:
-      type: object
-      required: [token, expires_at]
-      properties:
-        token: { type: string }
-        expires_at: { type: string }
+        callers: { type: array, items: { type: string }, maxItems: 20 }
     AgentWork:
       type: object
       required: [job]

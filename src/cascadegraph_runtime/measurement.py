@@ -10,12 +10,15 @@ The functions taking `data` change one stored analysis inside a transaction
 
 import secrets
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from .models import (
+    AgentHello,
     Analysis,
     MeasuredScenario,
     MeasurementUpload,
     Scenario,
+    ServiceNode,
     StressRun,
     StressUpload,
     UserMeasurement,
@@ -28,6 +31,8 @@ ONLINE_SECONDS = 30
 JOB_SECONDS = 360
 SEEN_EVERY_SECONDS = 10
 KEPT_STRESS_RUNS = 5
+COMPUTER = "computer"
+NO_SOURCE = "Your computer has not sent an analysis of this project."
 
 
 def _now() -> datetime:
@@ -47,11 +52,29 @@ def _lost(job) -> bool:
     return _age(job["started_at"] or job["created_at"]) > (JOB_SECONDS if job["started_at"] else ONLINE_SECONDS)
 
 
-def connect(data, digest, agent):
-    # Checked and consumed in one transaction, so a code works only once.
-    if not _valid(data.get("measure_code"), digest):
+def connect(data, agent):
+    """Replaces any tool connected earlier, whose token then stops working."""
+    data.update(agent=agent)
+    return True, True
+
+
+def attach_report(data, digest, report):
+    """Fills a computer's record with the analysis that computer made.
+
+    An uploaded analysis is never replaced, and an unchanged project keeps what
+    its owner has since confirmed.
+    """
+    if not _valid(data.get("agent"), digest):
         return False, False
-    data.update(agent=agent, measure_code=None)
+    if data["source_type"] != COMPUTER or data.get("local_fingerprint") == report["fingerprint"]:
+        return True, False
+    known = {node["id"] for node in report["nodes"]}
+    # Services the tool named stay, so its results are accepted even if Compose could not be read here.
+    nodes = report["nodes"] + [node for node in data["nodes"] if node["id"] not in known]
+    copied = ("file_count", "status", "requested_files", "edges", "policies", "findings", "stages", "assumptions")
+    data.update({key: report[key] for key in copied})
+    data.update(nodes=nodes, service_count=len(nodes), policy_count=len(report["policies"]),
+                local_fingerprint=report["fingerprint"])
     return True, True
 
 
@@ -77,15 +100,11 @@ def queue(data, job):
         return "A test is already running. Wait for it to finish", False
     # A lost running job means the tool is gone, unless it has asked for work since.
     if not seen or _age(agent["expires_at"]) >= 0 or _age(seen) > ONLINE_SECONDS:
-        return "No computer is connected. Run the connect command first", False
+        return "No computer is connected. Run the login command first", False
     if job["target"] is not None and job["target"] not in agent["targets"]:
         return "Choose one of the services the connected tool reported", False
     agent.update(job=job, last_error=None)
     return "", True
-
-
-def snapshot(data):
-    return data, False
 
 
 def read(data, digest):
@@ -108,7 +127,7 @@ def disconnect(data, digest=None):
     """`digest` is given by the tool; the owner's browser may disconnect any tool."""
     if digest is not None and not _valid(data.get("agent"), digest):
         return False, False
-    data.update(agent=None, measure_code=None)
+    data.update(agent=None)
     return True, True
 
 
@@ -120,6 +139,18 @@ def check_services(analysis: Analysis, names):
     services = {node.id for node in analysis.nodes}
     if any(name not in services for name in names):
         raise InputError("The tool named a service that is not in this analysis. Connect the same project you uploaded")
+
+
+def computer_analysis(hello: AgentHello, fingerprint: str) -> Analysis:
+    """Holds tests for a project whose source was never uploaded: service names only."""
+    names = sorted({hello.entry_service, *hello.targets, *hello.callers})
+    return Analysis(
+        id=str(uuid4()), name=f"{hello.entry_service} on your computer", source_type=COMPUTER,
+        status="succeeded", created_at=_now().isoformat(), expires_at=expiry(24 * 60), file_count=0,
+        service_count=len(names), fingerprint=fingerprint,
+        nodes=[ServiceNode(id=name, name=name) for name in names],
+        assumptions=["No source code was uploaded. This records tests run on your own computer."],
+    )
 
 
 def _check_retries(analysis: Analysis, data: MeasurementUpload):
@@ -138,6 +169,11 @@ def _check_retries(analysis: Analysis, data: MeasurementUpload):
             raise InputError("The results do not have one value per request")
 
 
+def _analyzed(analysis: Analysis) -> bool:
+    """A computer's record has nothing to predict from until its analysis arrives."""
+    return analysis.source_type != COMPUTER or bool(analysis.local_fingerprint)
+
+
 def _predict(analysis: Analysis, entry: str, fault, target, delay_ms) -> dict[str, float]:
     """One request through the model with the same fault, so attempts are per request."""
     model = Scenario(
@@ -152,13 +188,15 @@ def _predict(analysis: Analysis, entry: str, fault, target, delay_ms) -> dict[st
 
 def build(analysis: Analysis, data: MeasurementUpload) -> UserMeasurement:
     _check_retries(analysis, data)
-    scenarios, unavailable = [], None
+    analyzed = _analyzed(analysis)
+    scenarios, unavailable = [], None if analyzed else NO_SOURCE
     for scenario in data.scenarios:
         predicted = None
-        try:
-            predicted = _predict(analysis, data.entry_service, scenario.fault, scenario.target, scenario.delay_ms)
-        except InputError as exc:
-            unavailable = str(exc)
+        if analyzed:
+            try:
+                predicted = _predict(analysis, data.entry_service, scenario.fault, scenario.target, scenario.delay_ms)
+            except InputError as exc:
+                unavailable = str(exc)
         scenarios.append(MeasuredScenario(**scenario.model_dump(), predicted=predicted))
     return UserMeasurement(
         received_at=_now().isoformat(),
@@ -179,10 +217,12 @@ def build_stress(analysis: Analysis, data: StressUpload) -> StressRun:
     check_services(analysis, [name for pair in pairs for name in pair])
     if data.requests > job.requests or sum(item.count for item in data.statuses) != data.requests:
         raise InputError("The results do not match the number of requests in this test")
-    try:
-        predicted = _predict(analysis, entry, job.fault, job.target, job.delay_ms)
-    except InputError:
-        predicted = None
+    predicted = None
+    if _analyzed(analysis):
+        try:
+            predicted = _predict(analysis, entry, job.fault, job.target, job.delay_ms)
+        except InputError:
+            pass
     return StressRun(
         **data.model_dump(), received_at=_now().isoformat(), entry_service=entry,
         planned_requests=job.requests, concurrency=job.concurrency, fault=job.fault,

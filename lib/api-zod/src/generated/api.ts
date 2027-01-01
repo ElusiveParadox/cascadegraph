@@ -247,7 +247,8 @@ export const CreateAnalysisResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 }))
 
 
@@ -437,7 +438,8 @@ export const UploadArchiveResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 }))
 
 
@@ -633,7 +635,8 @@ export const AnalyzeRepositoryResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 }))
 
 
@@ -837,7 +840,8 @@ export const AnalyzeSourcesResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 }))
 
 
@@ -1019,7 +1023,8 @@ export const GetAnalysisResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 }))
 
 
@@ -1227,7 +1232,8 @@ export const ConfirmPolicyResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 }))
 
 
@@ -1419,7 +1425,8 @@ export const ConfirmEdgeResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 }))
 
 
@@ -1646,19 +1653,6 @@ export const RunSimulationResponse = zod.object({
 
 
 /**
- * @summary Create a one-time code for the user-run measuring tool
- */
-export const CreateMeasurementCodeParams = zod.object({
-  "analysisId": zod.coerce.string()
-})
-
-export const CreateMeasurementCodeResponse = zod.object({
-  "code": zod.string(),
-  "expires_at": zod.string()
-})
-
-
-/**
  * @summary Queue a test for the connected tool
  */
 export const CreateTestRunParams = zod.object({
@@ -1716,22 +1710,55 @@ export const DisconnectAgentResponse = zod.void()
 
 
 /**
- * Sent as Authorization: Bearer <code>. No session cookie.
- * @summary Exchange the one-time code for a connection token
+ * @summary Connect the computer that is showing a login code
  */
-export const connectAgentBodyTargetsMax = 8;
+export const connectComputerBodyCodeMin = 12;
+export const connectComputerBodyCodeMax = 40;
+
+export const connectComputerBodyAnalysisIdMax = 64;
 
 
 
-export const ConnectAgentBody = zod.object({
-  "tool_version": zod.string(),
-  "entry_service": zod.string(),
-  "targets": zod.array(zod.string()).min(1).max(connectAgentBodyTargetsMax)
+export const ConnectComputerBody = zod.object({
+  "code": zod.string().min(connectComputerBodyCodeMin).max(connectComputerBodyCodeMax),
+  "analysis_id": zod.string().max(connectComputerBodyAnalysisIdMax).nullish()
 })
 
-export const ConnectAgentResponse = zod.object({
-  "token": zod.string(),
+export const ConnectComputerResponse = zod.object({
+  "analysis_id": zod.string()
+})
+
+
+/**
+ * @summary The tool asks for a code to show its user
+ */
+export const startLoginBodyTargetsMax = 8;
+
+export const startLoginBodyCallersMax = 20;
+
+
+
+export const StartLoginBody = zod.object({
+  "tool_version": zod.string(),
+  "entry_service": zod.string(),
+  "targets": zod.array(zod.string()).min(1).max(startLoginBodyTargetsMax),
+  "callers": zod.array(zod.string()).max(startLoginBodyCallersMax).optional()
+})
+
+export const StartLoginResponse = zod.object({
+  "code": zod.string(),
+  "secret": zod.string(),
   "expires_at": zod.string()
+})
+
+
+/**
+ * Sent as Authorization: Bearer <code>.<secret>.
+ * @summary The tool asks whether its code has been entered
+ */
+export const GetLoginStatusResponse = zod.object({
+  "token": zod.string().nullable(),
+  "expires_at": zod.string().nullable()
 })
 
 
@@ -1762,6 +1789,124 @@ export const PollAgentResponse = zod.object({
   "started_at": zod.string().nullish()
 })),zod.null()])
 })
+
+
+/**
+ * Sent as Authorization: Bearer <token>. At most 512 KiB, with no source text.
+ * @summary Receive the analysis made on the connected computer
+ */
+export const submitProjectReportBodyFingerprintRegExp = new RegExp('^[0-9a-f]{64}$');
+export const submitProjectReportBodyFileCountMin = 0;
+export const submitProjectReportBodyFileCountMax = 2000;
+
+export const submitProjectReportBodyRequestedFilesItemMax = 600;
+
+export const submitProjectReportBodyRequestedFilesMax = 10;
+
+export const submitProjectReportBodyNodesMax = 20;
+
+export const submitProjectReportBodyEdgesMax = 40;
+
+export const submitProjectReportBodyPoliciesMax = 100;
+
+export const submitProjectReportBodyFindingsMax = 200;
+
+export const submitProjectReportBodyStagesItemMax = 600;
+
+export const submitProjectReportBodyStagesMax = 20;
+
+export const submitProjectReportBodyAssumptionsItemMax = 600;
+
+export const submitProjectReportBodyAssumptionsMax = 20;
+
+
+
+export const SubmitProjectReportBody = zod.object({
+  "fingerprint": zod.string().regex(submitProjectReportBodyFingerprintRegExp),
+  "file_count": zod.int().min(submitProjectReportBodyFileCountMin).max(submitProjectReportBodyFileCountMax),
+  "status": zod.enum(['succeeded', 'partial']),
+  "requested_files": zod.array(zod.string().max(submitProjectReportBodyRequestedFilesItemMax)).max(submitProjectReportBodyRequestedFilesMax).optional(),
+  "nodes": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "startup_dependencies": zod.array(zod.string()),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+}))
+})).max(submitProjectReportBodyNodesMax).optional(),
+  "edges": zod.array(zod.object({
+  "id": zod.string(),
+  "source": zod.string(),
+  "target": zod.string(),
+  "evidence_kind": zod.string(),
+  "confirmed": zod.boolean(),
+  "policy_ids": zod.array(zod.string()),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})),
+  "confirmation_note": zod.string().nullish()
+})).max(submitProjectReportBodyEdgesMax).optional(),
+  "policies": zod.array(zod.object({
+  "id": zod.string(),
+  "framework": zod.string(),
+  "symbol": zod.string(),
+  "service_id": zod.string().nullable(),
+  "edge_id": zod.string().nullable(),
+  "source_semantics": zod.string(),
+  "source_value": zod.int().nullable(),
+  "max_total_attempts": zod.int().nullable(),
+  "retry_on": zod.array(zod.string()),
+  "backoff": zod.object({
+  "kind": zod.enum(['none', 'fixed', 'exponential', 'unknown']),
+  "delay_ms": zod.number().nullable(),
+  "multiplier": zod.number(),
+  "cap_ms": zod.number().nullable(),
+  "jitter_ms": zod.number()
+}),
+  "per_attempt_timeout_ms": zod.number().nullable(),
+  "overall_deadline_ms": zod.number().nullable(),
+  "resolution_status": zod.string(),
+  "extraction_method": zod.string(),
+  "confidence": zod.string(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})),
+  "unresolved": zod.array(zod.string()),
+  "confirmed": zod.boolean(),
+  "confirmation_note": zod.string().nullable(),
+  "category_limits": zod.record(zod.string(), zod.int().nullable()).optional(),
+  "allowed_methods": zod.union([zod.array(zod.string()),zod.null()]).optional()
+})).max(submitProjectReportBodyPoliciesMax).optional(),
+  "findings": zod.array(zod.object({
+  "severity": zod.string(),
+  "title": zod.string(),
+  "detail": zod.string(),
+  "category": zod.enum(['analysis', 'security']).optional(),
+  "evidence": zod.array(zod.object({
+  "path": zod.string(),
+  "line_start": zod.int(),
+  "line_end": zod.int(),
+  "excerpt": zod.string(),
+  "sha256": zod.string()
+})).optional()
+})).max(submitProjectReportBodyFindingsMax).optional(),
+  "stages": zod.array(zod.string().max(submitProjectReportBodyStagesItemMax)).max(submitProjectReportBodyStagesMax).optional(),
+  "assumptions": zod.array(zod.string().max(submitProjectReportBodyAssumptionsItemMax)).max(submitProjectReportBodyAssumptionsMax).optional()
+}).describe('Analysis made on the owner\'s computer. Evidence excerpts must be empty.')
+
+export const SubmitProjectReportResponse = zod.void()
 
 
 /**
@@ -2209,7 +2354,8 @@ export const GetReportResponse = zod.object({
   "target": zod.string().nullish(),
   "delay_ms": zod.int().nullish(),
   "predicted": zod.union([zod.record(zod.string(), zod.number()),zod.null()]).optional()
-}))).optional()
+}))).optional(),
+  "local_fingerprint": zod.string().nullish().describe('Set once a connected computer has sent its own analysis of the project')
 })),
   "simulations": zod.array(zod.object({
   "id": zod.string(),

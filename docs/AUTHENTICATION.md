@@ -9,7 +9,8 @@ Signed-in users land at `/workspace`.
 The API enforces the same rule. A request without a valid session gets 401
 `SIGN_IN_REQUIRED`. Health checks, the API description, the published
 validation results, frontend files and the measuring tool's routes (which check
-their own one-time codes and tokens) stay open.
+their own secrets and tokens) stay open. The tool gets no access until a signed-in
+user types its code into the web page.
 
 Sign-in is on when `CLERK_SECRET_KEY` is set. `CASCADEGRAPH_REQUIRE_SIGN_IN=1`,
 set by `render.yaml`, also locks the API with 503 `SIGN_IN_UNCONFIGURED` if that

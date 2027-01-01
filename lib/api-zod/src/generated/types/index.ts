@@ -7,8 +7,9 @@
  */
 
 export * from './agent';
-export * from './agentConnection';
 export * from './agentHello';
+export * from './agentLogin';
+export * from './agentLoginStatus';
 export * from './agentWork';
 export * from './analysis';
 export * from './analysisInput';
@@ -17,6 +18,8 @@ export * from './analysisSummary';
 export * from './archiveInput';
 export * from './backoff';
 export * from './backoffKind';
+export * from './computerConnection';
+export * from './connectRequest';
 export * from './dependencyEdge';
 export * from './edgeConfirmation';
 export * from './evidence';
@@ -29,11 +32,12 @@ export * from './measuredCase';
 export * from './measuredScenario';
 export * from './measuredScenarioFault';
 export * from './measuredScenarioPredicted';
-export * from './measurementCode';
 export * from './measurementUpload';
 export * from './policy';
 export * from './policyCategoryLimits';
 export * from './policyConfirmation';
+export * from './projectReport';
+export * from './projectReportStatus';
 export * from './report';
 export * from './repositoryInput';
 export * from './repositorySource';

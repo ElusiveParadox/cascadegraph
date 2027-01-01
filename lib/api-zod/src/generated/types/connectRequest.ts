@@ -6,7 +6,15 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export interface MeasurementCode {
+export interface ConnectRequest {
+  /**
+     * @minLength 12
+     * @maxLength 40
+     */
   code: string;
-  expires_at: string;
+  /**
+     * @maxLength 64
+     * @nullable
+     */
+  analysis_id?: string | null;
 }

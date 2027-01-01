@@ -168,7 +168,7 @@ export default function Overview() {
               <tbody>
                 {list.data.map((a) => (
                   <tr key={a.id} className="group border-b border-dashed border-border last:border-0 hover:bg-muted/40" data-testid={`row-analysis-${a.id}`}>
-                    <td className="py-2 pr-3"><Link href={`/analyses/${a.id}`} onClick={() => writeSelection({ analysisId: a.id })} className="font-medium hover:text-primary" data-testid={`link-analysis-${a.id}`}>{a.name}</Link>
+                    <td className="py-2 pr-3"><Link href={a.source_type === "computer" && !a.file_count ? `/measure/${a.id}` : `/analyses/${a.id}`} onClick={() => writeSelection({ analysisId: a.id })} className="font-medium hover:text-primary" data-testid={`link-analysis-${a.id}`}>{a.name}</Link>
                       <div className="num text-[10.5px] text-muted-foreground">{a.source_type} · {a.id.slice(0, 8)}</div></td>
                     <td className="py-2 pr-3"><Tag tone={severityTone(a.status)}>{a.status}</Tag></td>
                     <td className="num py-2 pr-3 text-right">{a.file_count}</td>
