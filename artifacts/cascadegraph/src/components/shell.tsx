@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldCheck, SlidersHorizontal, Menu, X, LogIn, LogOut, Settings } from "lucide-react";
+import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Menu, X, LogIn, LogOut, Settings } from "lucide-react";
 import { useAuthState } from "@/lib/auth-context";
 import { cn } from "@/lib/utils";
 import { errorMessage, readSelection, type Selection } from "@/lib/workspace";
@@ -129,8 +129,10 @@ export function Shell({ children }: { children: ReactNode }) {
     { href: homeHref, label: "Overview", icon: Home, match: "/" },
     { href: a ? `/analyses/${a}` : null, label: "Service graph", icon: Network, match: "/analyses", hint: "select an analysis" },
     { href: a ? `/policies/${a}` : null, label: "Policies", icon: SlidersHorizontal, match: "/policies", hint: "select an analysis" },
+    { href: a ? `/security/${a}` : null, label: "Security", icon: ShieldAlert, match: "/security", hint: "select an analysis" },
     { href: a ? `/simulation/${a}` : null, label: "Simulation", icon: FlaskConical, match: "/simulation", hint: "select an analysis" },
     { href: s ? `/comparison/${s}` : null, label: "Comparison", icon: GitCompare, match: "/comparison", hint: "run a simulation" },
+    { href: a ? `/measure/${a}` : null, label: "Measure", icon: Gauge, match: "/measure", hint: "select an analysis" },
     { href: a ? `/reports/${a}` : null, label: "Report", icon: FileText, match: "/reports", hint: "select an analysis" },
     { href: "/validation", label: "Validation", icon: ShieldCheck, match: "/validation" },
     { href: "/help", label: "Scope & limits", icon: BookOpen, match: "/help" },

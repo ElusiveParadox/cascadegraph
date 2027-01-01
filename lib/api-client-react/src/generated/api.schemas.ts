@@ -180,10 +180,20 @@ export interface DependencyEdge {
   confirmation_note?: string | null;
 }
 
+export type FindingCategory = typeof FindingCategory[keyof typeof FindingCategory];
+
+
+export const FindingCategory = {
+  analysis: 'analysis',
+  security: 'security',
+} as const;
+
 export interface Finding {
   severity: string;
   title: string;
   detail: string;
+  category?: FindingCategory;
+  evidence?: Evidence[];
 }
 
 export interface AnalysisSummary {
@@ -198,6 +208,163 @@ export interface AnalysisSummary {
   policy_count: number;
 }
 
+export type MeasuredScenarioFault = typeof MeasuredScenarioFault[keyof typeof MeasuredScenarioFault];
+
+
+export const MeasuredScenarioFault = {
+  none: 'none',
+  error: 'error',
+  delay: 'delay',
+} as const;
+
+export interface MeasuredCall {
+  caller: string;
+  target: string;
+  attempts: number[];
+}
+
+export type MeasuredScenarioPredicted = {[key: string]: number} | null;
+
+export interface MeasuredScenario {
+  fault: MeasuredScenarioFault;
+  /** @nullable */
+  target?: string | null;
+  /** @nullable */
+  delay_ms?: number | null;
+  statuses: number[];
+  durations_ms: number[];
+  calls: MeasuredCall[];
+  predicted?: MeasuredScenarioPredicted;
+}
+
+export interface UserMeasurement {
+  received_at: string;
+  tool_version: string;
+  entry_service: string;
+  requests_per_scenario: number;
+  scenarios: MeasuredScenario[];
+  /** @nullable */
+  prediction_unavailable?: string | null;
+}
+
+export type TestRequestKind = typeof TestRequestKind[keyof typeof TestRequestKind];
+
+
+export const TestRequestKind = {
+  retries: 'retries',
+  stress: 'stress',
+} as const;
+
+export type TestRequestFault = typeof TestRequestFault[keyof typeof TestRequestFault];
+
+
+export const TestRequestFault = {
+  none: 'none',
+  error: 'error',
+  delay: 'delay',
+} as const;
+
+export interface TestRequest {
+  kind: TestRequestKind;
+  /**
+     * @minimum 1
+     * @maximum 1000
+     */
+  requests: number;
+  /**
+     * @minimum 1
+     * @maximum 50
+     */
+  concurrency?: number;
+  fault?: TestRequestFault;
+  /** @nullable */
+  target?: string | null;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     * @nullable
+     */
+  delay_ms?: number | null;
+}
+
+export type TestJobStatus = typeof TestJobStatus[keyof typeof TestJobStatus];
+
+
+export const TestJobStatus = {
+  queued: 'queued',
+  running: 'running',
+} as const;
+
+export type TestJob = TestRequest & ({
+  id: string;
+  status: TestJobStatus;
+  created_at: string;
+  /** @nullable */
+  started_at?: string | null;
+});
+
+export interface Agent {
+  expires_at: string;
+  /** @nullable */
+  last_seen?: string | null;
+  tool_version: string;
+  entry_service: string;
+  targets: string[];
+  job?: TestJob | null;
+  /** @nullable */
+  last_error?: string | null;
+}
+
+export interface StatusCount {
+  status: number;
+  count: number;
+}
+
+export interface StressCall {
+  caller: string;
+  target: string;
+  total: number;
+}
+
+export interface StressUpload {
+  /**
+     * @minimum 1
+     * @maximum 1000
+     */
+  requests: number;
+  elapsed_ms: number;
+  p50_ms: number;
+  p95_ms: number;
+  p99_ms: number;
+  max_ms: number;
+  statuses: StatusCount[];
+  calls: StressCall[];
+}
+
+export type StressRunFault = typeof StressRunFault[keyof typeof StressRunFault];
+
+
+export const StressRunFault = {
+  none: 'none',
+  error: 'error',
+  delay: 'delay',
+} as const;
+
+export type StressRunPredicted = {[key: string]: number} | null;
+
+export type StressRun = StressUpload & ({
+  received_at: string;
+  entry_service: string;
+  planned_requests: number;
+  concurrency: number;
+  fault: StressRunFault;
+  /** @nullable */
+  target?: string | null;
+  /** @nullable */
+  delay_ms?: number | null;
+  predicted?: StressRunPredicted;
+});
+
 export type Analysis = AnalysisSummary & ({
   fingerprint: string;
   repository?: RepositorySource | null;
@@ -208,7 +375,57 @@ export type Analysis = AnalysisSummary & ({
   findings: Finding[];
   stages: string[];
   assumptions: string[];
+  user_measurement?: UserMeasurement | null;
+  agent?: Agent | null;
+  stress_runs?: StressRun[];
 });
+
+export interface MeasurementCode {
+  code: string;
+  expires_at: string;
+}
+
+export interface MeasurementUpload {
+  schema_version: number;
+  tool_version: string;
+  entry_service: string;
+  /**
+     * @minimum 1
+     * @maximum 20
+     */
+  requests_per_scenario: number;
+  scenarios: MeasuredScenario[];
+}
+
+export interface AgentHello {
+  tool_version: string;
+  entry_service: string;
+  /**
+     * @minItems 1
+     * @maxItems 8
+     */
+  targets: string[];
+}
+
+export interface AgentConnection {
+  token: string;
+  expires_at: string;
+}
+
+export interface AgentWork {
+  job: TestJob | null;
+}
+
+export interface JobResult {
+  job_id: string;
+  retries?: MeasurementUpload | null;
+  stress?: StressUpload | null;
+  /**
+     * @maxLength 300
+     * @nullable
+     */
+  error?: string | null;
+}
 
 export interface PolicyConfirmation {
   /**
