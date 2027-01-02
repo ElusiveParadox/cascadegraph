@@ -54,3 +54,14 @@ test("dark mode is kept for the workbench and left off the homepage", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(root).not.toHaveClass(/\bdark\b/);
 });
+
+test("the sidebar leads with connecting a computer and has no validation tab", async ({ page, isMobile }) => {
+  await page.goto("/");
+  if (isMobile) await page.getByTestId("button-mobile-nav").click();
+  const nav = page.getByRole("navigation", { name: "Workspace" });
+  const order = await nav.locator('[data-testid^="link-nav-"]').evaluateAll(items => items.map(item => item.getAttribute("data-testid")));
+  expect(order.slice(0, 3)).toEqual(["link-nav-home", "link-nav-connect", "link-nav-measure"]);
+  expect(order).not.toContain("link-nav-validation");
+  await nav.getByTestId("link-nav-connect").click();
+  await expect(page).toHaveURL(/\/connect$/);
+});
