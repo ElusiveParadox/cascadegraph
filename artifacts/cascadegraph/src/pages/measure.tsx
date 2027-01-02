@@ -12,7 +12,8 @@ import { Command } from "@/components/command";
 import { ConnectForm } from "@/components/connect-form";
 import { LoginCommand } from "@/components/login-command";
 import { WithAnalysis } from "@/components/analysis-loader";
-import { EmptyState, ErrorPanel, Loader, PageHeader, Panel, Tag } from "@/components/common";
+import { EmptyState, ErrorPanel, Loading, PageHeader, Panel, Tag } from "@/components/common";
+import { Skeleton } from "@/components/ui/skeleton";
 import { INSTALL } from "@/lib/tool";
 import { fmtDate, fmtNum } from "@/lib/workspace";
 
@@ -221,6 +222,44 @@ function TestForm({ agent, busy, pending, onRun }: { agent: Agent; busy: boolean
   );
 }
 
+const HEADER = (
+  <PageHeader kicker="measure" title="Test your running services">
+    Connect your project, then start stress tests and retry checks from this page. Your services run in Docker on your own computer, and your source code stays there.
+  </PageHeader>
+);
+
+// The shape of the test form, shown until the services are up.
+function TestFormSkeleton() {
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((field) => (
+          <div key={field} className="space-y-1">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ))}
+      </div>
+      <Skeleton className="h-9 w-24" />
+    </>
+  );
+}
+
+// The shape of the page's panels, shown until the project has loaded.
+function PanelsSkeleton() {
+  return (
+    <Loading label="Loading your project…">
+      {[0, 1].map((panel) => (
+        <div key={panel} className="space-y-3 rounded-lg border border-card-border bg-card p-5">
+          <Skeleton className="h-4 w-40" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-11 w-full" />
+        </div>
+      ))}
+    </Loading>
+  );
+}
+
 const STATUS: Record<Exclude<Link, "none">, string> = {
   starting: "Connected. Your computer is building and starting the services.",
   ready: "Connected and ready for tests.",
@@ -248,9 +287,7 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
 
   return (
     <>
-      <PageHeader kicker="measure" title="Test your running services">
-        Connect your project, then start stress tests and retry checks from this page. Your services run in Docker on your own computer, and your source code stays there.
-      </PageHeader>
+      {HEADER}
       <Panel title="1. Install once">
         <p className="mb-3 text-sm text-muted-foreground">Needs macOS, Homebrew and Docker Desktop. Nothing is added to your project folder.</p>
         <Command text={INSTALL} testId="text-install-command" />
@@ -258,14 +295,8 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
       <Panel title="2. Connect your project">
         {link !== "none" && agent ? (
           <div className="space-y-3" data-testid="section-connection">
-            {link === "starting" ? (
-              <>
-                <Loader label={STATUS.starting} />
-                <p className="text-xs text-muted-foreground">If your terminal shows an error, fix it there and run <span className="num">cg login</span> again.</p>
-              </>
-            ) : (
-              <p className={link === "silent" ? "text-sm tone-warn-text" : "text-sm"} role="status">{STATUS[link]}</p>
-            )}
+            <p className={link === "silent" ? "text-sm tone-warn-text" : "text-sm"} role="status">{STATUS[link]}</p>
+            {link === "starting" && <p className="text-xs text-muted-foreground">If your terminal shows an error, fix it there and run <span className="num">cg login</span> again.</p>}
             <p className="text-xs text-muted-foreground">
               Requests go to <span className="num">{agent.entry_service}</span> · tool {agent.tool_version} · connection ends {fmtDate(agent.expires_at)}
             </p>
@@ -283,6 +314,13 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
           The tool builds and runs your project's code on your computer, so use it only on code you trust. CascadeGraph's server does not run it. The tool also reads the project there, in a container with no network, and sends what it finds: service names and calls, retry settings, security findings, and the file names, line numbers and function names behind them. This page chooses only how much load to send and which service fails. Source code, the request path, headers, bodies and environment values are not sent.
         </p>
       </Panel>
+      {link === "starting" && (
+        <Panel title="3. Run a test">
+          <Loading label="The test form appears when your services are up.">
+            <TestFormSkeleton />
+          </Loading>
+        </Panel>
+      )}
       {agent && (link === "ready" || link === "running") && (
         <Panel title="3. Run a test">
           <TestForm agent={agent} busy={busy} pending={run.isPending} onRun={(data) => run.mutate({ analysisId: analysis.id, data })} />
@@ -307,5 +345,5 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
 
 export default function MeasurePage() {
   const { id } = useParams<{ id: string }>();
-  return <WithAnalysis id={id} needsSource={false} loading={<Loader label="Loading your project…" className="justify-center py-16" />}>{(a) => <MeasureView key={a.id} analysis={a} />}</WithAnalysis>;
+  return <WithAnalysis id={id} needsSource={false} loading={<>{HEADER}<PanelsSkeleton /></>}>{(a) => <MeasureView key={a.id} analysis={a} />}</WithAnalysis>;
 }
