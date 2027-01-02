@@ -31,3 +31,14 @@ def test_paths_cannot_leave_the_frontend_directory(tmp_path):
     with client(tmp_path) as web:
         for route in ("/%2e%2e/secret.txt", "/..%2fsecret.txt", "/assets/%2e%2e/%2e%2e/secret.txt"):
             assert "outside" not in web.get(route).text
+
+
+def test_only_built_assets_are_compressed(tmp_path):
+    with client(tmp_path) as web:
+        script = "console.log(1);" * 100
+        (tmp_path / "dist" / "assets" / "big.js").write_text(script)
+        (tmp_path / "dist" / "index.html").write_text("<title>shell</title>" * 100)
+        gzip = {"Accept-Encoding": "gzip"}
+        asset = web.get("/assets/big.js", headers=gzip)
+        assert asset.headers["content-encoding"] == "gzip" and asset.text == script
+        assert "content-encoding" not in web.get("/", headers=gzip).headers

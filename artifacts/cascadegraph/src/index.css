@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @layer theme, base, clerk, components, utilities;
 @import 'tailwindcss';
 @import '@clerk/themes/shadcn.css';
@@ -222,6 +221,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --button-outline: rgba(255, 255, 255, 0.1);
   --badge-outline: rgba(255, 255, 255, 0.05);
 
@@ -231,19 +231,19 @@
   --elevate-1: rgba(255, 255, 255, 0.04);
   --elevate-2: rgba(255, 255, 255, 0.09);
 
-  --background: 260 8% 7%;
+  --background: 240 9% 11%;
 
   --foreground: 240 4% 92%;
 
-  --border: 260 6% 20%;
+  --border: 240 7% 21%;
 
-  --card: 260 8% 10%;
+  --card: 240 8% 14%;
 
   --card-foreground: 240 4% 92%;
 
-  --card-border: 260 6% 20%;
+  --card-border: 240 7% 21%;
 
-  --sidebar: 260 8% 8%;
+  --sidebar: 240 9% 9%;
 
   --sidebar-foreground: 240 4% 90%;
 
@@ -259,7 +259,7 @@
 
   --sidebar-ring: 349 100% 55%;
 
-  --popover: 260 8% 10%;
+  --popover: 240 8% 15%;
 
   --popover-foreground: 240 4% 92%;
 
@@ -269,15 +269,15 @@
 
   --primary-foreground: 60 14% 97%;
 
-  --secondary: 260 6% 16%;
+  --secondary: 240 7% 20%;
 
   --secondary-foreground: 240 4% 90%;
 
-  --muted: 260 6% 15%;
+  --muted: 240 7% 19%;
 
   --muted-foreground: 250 3% 66%;
 
-  --accent: 260 6% 17%;
+  --accent: 240 7% 21%;
 
   --accent-foreground: 240 4% 92%;
 
@@ -312,6 +312,11 @@
     0px 2px 0px 0px hsl(260 8% 8% / 0.06),
     0px 8px 10px -1px hsl(260 8% 8% / 0.06);
   --shadow-2xl: 0px 2px 0px 0px hsl(260 8% 8% / 0.06);
+}
+
+/* The workbench has rounder corners; the homepage and sign-in keep the base radius. */
+.cg-soft {
+  --radius: 1rem;
 }
 
 @layer base {
@@ -460,3 +465,6 @@ h1,h2,h3{text-wrap:balance}
 .cl-socialButtonsBlockButton__github,
 .cl-socialButtonsIconButton__github { display: none; }
 .cl-formButtonPrimary:focus-visible,.cl-formFieldInput:focus{outline:2px solid #E6002B;outline-offset:1px}
+
+/* Small red text needs a lighter red to stay readable on the dark surfaces. */
+.dark .text-primary { color: hsl(349 100% 66%); }
