@@ -8,7 +8,7 @@ import { errorMessage } from "@/lib/workspace";
 
 export function PageHeader({ kicker, title, children, actions }: { kicker: string; title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="rise flex flex-col gap-4 border-b border-border pb-6 md:flex-row md:items-end md:justify-between">
+    <header className="rise flex flex-col gap-4 border-b border-border/60 pb-6 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
         <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-primary" />{kicker}</div>
         <h1 className="font-display mt-2 [overflow-wrap:anywhere] text-[26px] leading-tight md:text-[32px]" data-testid="text-page-title">{title}</h1>
@@ -21,9 +21,9 @@ export function PageHeader({ kicker, title, children, actions }: { kicker: strin
 
 export function Panel({ title, meta, children, className, id }: { title?: ReactNode; meta?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
-    <section id={id} className={cn("rise min-w-0 max-w-full rounded-lg border border-card-border bg-card shadow-[0_1px_2px_hsl(260_8%_8%/0.04)]", className)}>
+    <section id={id} className={cn("rise min-w-0 max-w-full rounded-lg border border-card-border/70 bg-card shadow-[0_12px_32px_-20px_hsl(250_25%_15%/0.35)]", className)}>
       {title && (
-        <div className="flex items-center justify-between gap-2 border-b border-border px-5 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 px-5 py-3">
           <h2 className="text-[13px] font-semibold tracking-tight text-foreground">{title}</h2>
           {meta && <div className="num text-[11px] text-muted-foreground">{meta}</div>}
         </div>

@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -685,12 +686,23 @@ async def report(analysisId: str, request: Request):
                 measured_validation=validation_status(), limitations=LIMITATIONS)
 
 
+class CompressAssets(GZipMiddleware):
+    """Gzip for the built files only. API responses can mix secrets with input, so they stay as they are."""
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"].startswith("/assets/"):
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
+
+
 def serve_frontend(application: FastAPI, directory: str) -> None:
     """Serve the built workbench from the API process, so one free service hosts both."""
     root = Path(directory).resolve()
     index = root / "index.html"
     if not index.is_file():
         raise RuntimeError("CASCADEGRAPH_STATIC_DIR has no index.html; build the frontend first")
+    application.add_middleware(CompressAssets, compresslevel=6)
 
     @application.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def frontend(path: str):

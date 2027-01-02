@@ -63,7 +63,7 @@ export function useSecrets() {
         storm();
         unlock("konami");
       } else if (keys.slice(-2).join("") === "cg") {
-        burst(window.innerWidth / 2, window.innerHeight / 2, 24, ["cg", "$", "⏎"]);
+        burst(window.innerWidth / 2, window.innerHeight / 2, 24, ["cg", "$", "enter"]);
         unlock("cg");
       }
     };
@@ -90,14 +90,17 @@ export function SecretTracker({ found, message }: { found: Secret[]; message: st
         <ul id="cg-secret-list" className="cg-pop w-64 space-y-2 rounded-lg border border-card-border bg-card p-4 text-xs shadow-lg">
           {all.map((key) => (
             <li key={key} className={found.includes(key) ? "font-semibold text-primary" : "text-muted-foreground"}>
-              {found.includes(key) ? "★ " : "☆ "}{SECRETS[key].hint}
+              <span className={`cg-pip mr-2 ${found.includes(key) ? "cg-pip-on" : ""}`} aria-hidden />
+              {SECRETS[key].hint}
+              {found.includes(key) && <span className="sr-only"> (found)</span>}
             </li>
           ))}
         </ul>
       )}
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="cg-secret-list"
         className="num rounded-full border border-card-border bg-card px-3 py-1.5 text-xs font-semibold shadow-md transition-transform hover:scale-105">
-        {found.length === all.length ? "🏆" : "🥚"} {found.length}/{all.length}<span className="sr-only sm:not-sr-only"> secrets</span>
+        {all.map((key, index) => <span key={key} className={`cg-pip mr-1 ${index < found.length ? "cg-pip-on" : ""}`} aria-hidden />)}
+        <span className="ml-1">{found.length}/{all.length}</span><span className="sr-only sm:not-sr-only"> secrets</span>
       </button>
     </div>
   );

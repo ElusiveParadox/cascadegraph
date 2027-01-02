@@ -34,7 +34,7 @@ export function HeroScene() {
     let width = 0;
     let height = 0;
     let frame = 0;
-    let visible = true;
+    let drawn = 0;
 
     const draw = (time: number) => {
       const turn = time / 5200 + look.x * 0.6;
@@ -72,8 +72,12 @@ export function HeroScene() {
       });
     };
 
+    // 30 frames a second is plenty for a slow decoration.
     const loop = (time: number) => {
-      if (visible) draw(time);
+      if (time - drawn >= 32) {
+        draw(time);
+        drawn = time;
+      }
       frame = requestAnimationFrame(loop);
     };
     const resize = () => {
@@ -92,12 +96,17 @@ export function HeroScene() {
 
     const sized = new ResizeObserver(resize);
     sized.observe(canvas);
-    const onScreen = new IntersectionObserver(([entry]) => { visible = !!entry?.isIntersecting; });
+    // Off screen, stop drawing and pause the hero's CSS animations too.
+    const onScreen = new IntersectionObserver(([entry]) => {
+      const visible = !!entry?.isIntersecting;
+      canvas.parentElement?.classList.toggle("cg-paused", !visible);
+      cancelAnimationFrame(frame);
+      if (visible && !still) frame = requestAnimationFrame(loop);
+    });
     onScreen.observe(canvas);
     resize();
     if (!still) {
       window.addEventListener("pointermove", follow);
-      frame = requestAnimationFrame(loop);
     }
     return () => {
       cancelAnimationFrame(frame);

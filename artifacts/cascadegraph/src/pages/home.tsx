@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, Check, ChevronDown, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, FileCode2, Info, ShieldCheck } from "lucide-react";
 import { DoNotRetry, SecretTracker, useSecrets } from "@/components/home/easter-eggs";
 import { burst, CountUp, Reveal, ScrollProgress, tilt } from "@/components/home/effects";
 import { HeroScene } from "@/components/home/hero-scene";
+import { DataFlow, FeatureArt, StepArt, type Feature } from "@/components/home/illustrations";
 import { InstallTerminal } from "@/components/home/install-terminal";
 import { LiquidLink } from "@/components/home/liquid-link";
 import { RetryPlayground } from "@/components/home/retry-playground";
 import "@/components/home/home.css";
+import { Command } from "@/components/command";
 import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/lib/auth-context";
 import { LoginCommand } from "@/components/login-command";
@@ -20,7 +22,7 @@ const FEATURES = [
   ["Service graph", "See who calls whom and where each retry policy is, with the file and line behind it."],
   ["Simulation", "Replay failures with a fixed seed and compare a safer policy with your current one."],
   ["Security and reports", "See risky Compose settings, and download what was found and measured as JSON."],
-] as const;
+] as const satisfies readonly (readonly [Feature, string])[];
 
 const PRIVACY = [
   "Testing and source analysis run on your own computer, in Docker. CascadeGraph's server never runs your code.",
@@ -61,11 +63,18 @@ function AccountLink() {
   return <LiquidLink href="/sign-in" testId="link-home-sign-in">Sign in <ArrowRight className="h-4 w-4" aria-hidden /></LiquidLink>;
 }
 
-function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
+/** One setup step: a numbered stop on the trail, its command or button, and a drawing. */
+function Step({ number, title, children }: { number: 1 | 2 | 3; title: string; children: React.ReactNode }) {
   return (
-    <li className="min-w-0 rounded-lg border border-card-border bg-card p-5 transition-colors hover:border-primary/50">
-      <h3 className="font-medium"><span className="num mr-2 text-primary">{number}</span>{title}</h3>
-      <div className="mt-2 space-y-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
+    <li className="cg-step relative grid grid-cols-[44px_minmax(0,1fr)] gap-3 sm:gap-4">
+      <span className="num relative flex h-11 w-11 items-center justify-center rounded-full bg-primary text-base font-semibold text-primary-foreground shadow-[0_0_0_6px_hsl(var(--primary)/.15)]" aria-hidden>{number}</span>
+      <div {...tilt} className="cg-card flex min-w-0 gap-5 rounded-2xl border border-card-border bg-card p-5">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-medium">{title}</h3>
+          <div className="mt-2 space-y-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
+        </div>
+        <StepArt step={number} />
+      </div>
     </li>
   );
 }
@@ -93,6 +102,7 @@ function SetupProgress({ installed, loggedIn }: { installed: boolean; loggedIn: 
 
 export default function HomePage() {
   const { found, message, unlock } = useSecrets();
+  const { available, signedIn } = useAuthState();
   const [installed, setInstalled] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const taps = useRef(0);
@@ -120,8 +130,8 @@ export default function HomePage() {
         <section className="cg-hero flex min-h-[100dvh] flex-col items-center justify-center px-5 pb-16 pt-24 text-center">
           <div className="cg-floor" aria-hidden />
           <HeroScene />
-          <span className="cg-blob -left-24 -top-24 bg-[#ff7a59]" aria-hidden />
-          <span className="cg-blob -bottom-32 -right-20 bg-[#ff2d8a]" aria-hidden />
+          <span className="cg-blob -left-40 -top-40 [--blob:#ff7a59]" aria-hidden />
+          <span className="cg-blob -bottom-48 -right-36 [--blob:#ff2d8a]" aria-hidden />
           <svg className="cg-wave" viewBox="0 0 1200 70" preserveAspectRatio="none" aria-hidden>
             <path fill="rgba(255,255,255,.14)" d="M0 35 Q150 0 300 35 T600 35 T900 35 T1200 35 V70 H0Z" />
             <path fill="rgba(19,18,21,.22)" d="M0 48 Q150 70 300 48 T600 48 T900 48 T1200 48 V70 H0Z" />
@@ -144,9 +154,10 @@ export default function HomePage() {
         <Reveal>
         <section aria-labelledby="home-how">
           <h2 id="home-how" className="font-display scroll-mt-6 text-2xl font-bold">How it works</h2>
-          <ol className="mt-5 grid gap-4">
+          <ol className="mt-6 grid gap-5">
             <Step number={1} title="Install the tool">
-              <p>Copy the Homebrew command above and run it in your terminal.</p>
+              <p>Copy this Homebrew command and run it in your terminal.</p>
+              <Command text={INSTALL} testId="text-how-install" onCopy={() => setInstalled(true)} />
             </Step>
             <Step number={2} title="Log in from your project folder">
               <p>Run this in your project folder. The tool asks before it starts anything, then shows a 12-character code.</p>
@@ -154,17 +165,25 @@ export default function HomePage() {
             </Step>
             <Step number={3} title="Sign in and enter the code">
               <p>This connects your computer to your account. Then start tests from the browser and read the results there.</p>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/connect" data-testid="link-home-connect">Enter your code <ArrowRight className="ml-1.5 h-4 w-4" /></Link>
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {available && !signedIn && (
+                  <Button asChild size="sm" className="rounded-full">
+                    <Link href="/sign-in" data-testid="link-how-sign-in">Sign in</Link>
+                  </Button>
+                )}
+                <Button asChild variant="outline" size="sm" className="rounded-full">
+                  <Link href="/connect" data-testid="link-home-connect">Enter your code <ArrowRight className="ml-1.5 h-4 w-4" /></Link>
+                </Button>
+              </div>
             </Step>
           </ol>
         </section>
         </Reveal>
 
         <Reveal>
-        <section aria-labelledby="home-secure" className="rounded-lg border border-primary/40 bg-primary/5 p-6">
+        <section aria-labelledby="home-secure" className="rounded-3xl border border-primary/30 bg-primary/5 p-5 sm:p-6">
           <h2 id="home-secure" className="font-display flex items-center gap-2 text-xl"><ShieldCheck className="h-5 w-5 text-primary" aria-hidden />Your project stays on your machine</h2>
+          <DataFlow />
           <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
             {PRIVACY.map((item) => <li key={item}>{item}</li>)}
           </ul>
@@ -176,8 +195,9 @@ export default function HomePage() {
           <h2 id="home-provides" className="font-display text-xl">What you get</h2>
           <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             {FEATURES.map(([title, body]) => (
-              <li key={title} {...tilt} className="cg-card rounded-lg border border-card-border bg-card p-5">
-                <h3 className="font-medium">{title}</h3>
+              <li key={title} {...tilt} className="cg-card rounded-2xl border border-card-border bg-card p-5">
+                <FeatureArt feature={title} />
+                <h3 className="mt-3 font-medium">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
               </li>
             ))}
@@ -191,31 +211,37 @@ export default function HomePage() {
           <p className="mt-2 max-w-[620px] text-muted-foreground">
             When every layer retries on its own, the attempts multiply, and the extra load lands on a service that is already struggling.
           </p>
-          <ol className="mt-5 grid gap-3 sm:grid-cols-4">
-            {LAYERS.map(([count, label], index) => (
-              <li key={count} {...tilt} className={`cg-card rounded-lg border px-4 py-4 ${index === LAYERS.length - 1 ? "border-primary/50 bg-primary/5" : "border-card-border bg-card"}`}>
-                <span className="num block text-3xl font-semibold"><CountUp to={Number(count)} /></span>
-                <span className="mt-1 block text-sm text-muted-foreground">{label}</span>
-              </li>
-            ))}
-          </ol>
+          <div className="relative mt-5">
+            <span className="absolute inset-x-6 top-1/2 hidden -translate-y-1/2 sm:block" aria-hidden><span className="cg-trail" /></span>
+            <ol className="grid gap-3 sm:grid-cols-4 sm:gap-6">
+              {LAYERS.map(([count, label], index) => (
+                <li key={count} {...tilt} className={`cg-card rounded-2xl border px-4 py-4 ${index === LAYERS.length - 1 ? "border-primary/50" : "border-card-border"} bg-card`}>
+                  <span className="num block text-3xl font-semibold"><CountUp to={Number(count)} /></span>
+                  <span className="mt-1 block text-sm text-muted-foreground">{label}</span>
+                  <span className="mt-3 flex flex-wrap gap-[3px]" aria-hidden>
+                    {Array.from({ length: Number(count) }, (_, dot) => <span key={dot} className="cg-dot" />)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
           <RetryPlayground />
         </section>
         </Reveal>
 
-        <Reveal className="grid gap-10 sm:grid-cols-2">
-          <section aria-labelledby="home-reads">
-            <h2 id="home-reads" className="font-display text-xl">What source analysis reads</h2>
-            <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-              {INPUTS.map((item) => <li key={item}>{item}</li>)}
-            </ul>
-          </section>
-          <section aria-labelledby="home-limits">
-            <h2 id="home-limits" className="font-display text-xl">Good to know</h2>
-            <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-muted-foreground">
-              {LIMITS.map((item) => <li key={item}>{item}</li>)}
-            </ul>
-          </section>
+        <Reveal className="grid gap-4 sm:grid-cols-2">
+          {([
+            ["home-reads", "What source analysis reads", FileCode2, INPUTS],
+            ["home-limits", "Good to know", Info, LIMITS],
+          ] as const).map(([id, title, Icon, items]) => (
+            <section key={id} aria-labelledby={id} className="rounded-2xl border border-card-border bg-card p-5">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden><Icon className="h-5 w-5" /></span>
+              <h2 id={id} className="font-display mt-3 text-xl">{title}</h2>
+              <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-muted-foreground">
+                {items.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </section>
+          ))}
         </Reveal>
         <DoNotRetry onTrip={() => unlock("breaker")} />
         </div>

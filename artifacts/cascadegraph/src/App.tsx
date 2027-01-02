@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type ReactNode, Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ClerkProvider, useClerk, useUser } from '@clerk/react';
 import { publishableKeyFromHost } from '@clerk/react/internal';
@@ -8,26 +8,30 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Shell } from '@/components/shell';
-import NotFound from '@/pages/not-found';
 import HomePage from '@/pages/home';
 import { accessFor, signInPath } from '@/lib/access';
-import Overview from '@/pages/overview';
-import SettingsPage from '@/pages/settings';
 import { setOwnAiConnection } from '@workspace/api-client-react';
-import AnalysisPage from '@/pages/analysis';
-import PoliciesPage from '@/pages/policies';
-import SecurityPage from '@/pages/security';
-import SimulationPage from '@/pages/simulation';
-import MeasurePage from '@/pages/measure';
-import ConnectPage from '@/pages/connect';
-import ComparisonPage from '@/pages/comparison';
-import ValidationPage from '@/pages/validation';
-import ReportPage from '@/pages/report';
-import HelpPage from '@/pages/help';
-import { AuthCallbackPage, SignInPage, SignUpPage } from '@/pages/auth';
 import { AUTH_UNAVAILABLE, AuthStateProvider, clearBrowserCookie, useAuthState, type AuthState } from '@/lib/auth-context';
 import { writeSelection } from '@/lib/workspace';
 import { Redirect, Route, Switch, useLocation, useSearch, Router as WouterRouter } from 'wouter';
+
+// Loaded when first opened, so the homepage does not download the workbench.
+const NotFound = lazy(() => import('@/pages/not-found'));
+const Overview = lazy(() => import('@/pages/overview'));
+const SettingsPage = lazy(() => import('@/pages/settings'));
+const AnalysisPage = lazy(() => import('@/pages/analysis'));
+const PoliciesPage = lazy(() => import('@/pages/policies'));
+const SecurityPage = lazy(() => import('@/pages/security'));
+const SimulationPage = lazy(() => import('@/pages/simulation'));
+const MeasurePage = lazy(() => import('@/pages/measure'));
+const ConnectPage = lazy(() => import('@/pages/connect'));
+const ComparisonPage = lazy(() => import('@/pages/comparison'));
+const ValidationPage = lazy(() => import('@/pages/validation'));
+const ReportPage = lazy(() => import('@/pages/report'));
+const HelpPage = lazy(() => import('@/pages/help'));
+const SignInPage = lazy(() => import('@/pages/auth').then((m) => ({ default: m.SignInPage })));
+const SignUpPage = lazy(() => import('@/pages/auth').then((m) => ({ default: m.SignUpPage })));
+const AuthCallbackPage = lazy(() => import('@/pages/auth').then((m) => ({ default: m.AuthCallbackPage })));
 
 // Without a configured key there is no Clerk app to load. The helper would derive
 // one from the hostname, leaving the workbench stuck on a loading state.
@@ -112,18 +116,20 @@ function WorkspaceRoute() {
   return <Overview />;
 }
 
+function PageLoading() {
+  return (
+    <div className="space-y-4" aria-busy="true" data-testid="status-auth-loading">
+      <div className="h-8 w-64 animate-pulse rounded-md bg-muted" />
+      <div className="h-4 w-96 max-w-full animate-pulse rounded bg-muted" />
+      <div className="h-48 animate-pulse rounded-xl bg-muted/70" />
+    </div>
+  );
+}
+
 /** Hold account-scoped content until identity resolves so no prior-account data flashes. */
 function AuthReadyBoundary({ children }: { children: ReactNode }) {
   const { ready } = useAuthState();
-  if (!ready) {
-    return (
-      <div className="space-y-4" aria-busy="true" data-testid="status-auth-loading">
-        <div className="h-8 w-64 animate-pulse rounded-md bg-muted" />
-        <div className="h-4 w-96 max-w-full animate-pulse rounded bg-muted" />
-        <div className="h-48 animate-pulse rounded-xl bg-muted/70" />
-      </div>
-    );
-  }
+  if (!ready) return <PageLoading />;
   return <>{children}</>;
 }
 
@@ -132,6 +138,7 @@ function WorkspaceRoutes() {
     <Shell>
       <RoutedErrorBoundary>
         <AuthReadyBoundary>
+          <Suspense fallback={<PageLoading />}>
           <Switch>
             <Route path="/" component={HomeRoute} />
             <Route path="/workspace" component={WorkspaceRoute} />
@@ -150,6 +157,7 @@ function WorkspaceRoutes() {
             <Route path="/help" component={HelpPage} />
             <Route component={NotFound} />
           </Switch>
+          </Suspense>
         </AuthReadyBoundary>
       </RoutedErrorBoundary>
     </Shell>
@@ -229,7 +237,10 @@ function ClerkAuthBridge({ children }: { children: ReactNode }) {
 function AppBody() {
   return (
     <TooltipProvider>
-      <Router />
+      {/* Only the sign-in pages load outside the workbench, which has its own fallback. */}
+      <Suspense fallback={<div className="min-h-[100dvh] bg-background" aria-busy="true" />}>
+        <Router />
+      </Suspense>
       <Toaster />
     </TooltipProvider>
   );

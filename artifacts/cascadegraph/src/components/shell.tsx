@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Plug, Menu, X, LogOut, Settings } from "lucide-react";
+import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Plug, Menu, X, LogOut, Moon, Settings, Sun } from "lucide-react";
 import { useAuthState } from "@/lib/auth-context";
+import { useWorkbenchTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { errorMessage, readSelection, type Selection } from "@/lib/workspace";
 
-function AccountFooter() {
+function AccountFooter({ theme }: { theme: ReturnType<typeof useWorkbenchTheme> }) {
   const auth = useAuthState();
   const [location] = useLocation();
   const settingsActive = location === "/settings" || location.startsWith("/settings/");
@@ -29,6 +30,10 @@ function AccountFooter() {
           {auth.email && <div className="truncate font-editorial text-sidebar-foreground/60" data-testid="text-account-email">{auth.email}</div>}
         </div>
       )}
+      <button type="button" onClick={theme.toggle} data-testid="button-theme"
+        className="mb-1 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-primary focus-visible:text-sidebar-primary">
+        {theme.dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{theme.dark ? "Light mode" : "Dark mode"}
+      </button>
       <Link href="/settings" aria-current={settingsActive ? "page" : undefined} data-testid="link-nav-settings"
         className={cn("mb-1 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-primary focus-visible:text-sidebar-primary",
           settingsActive ? "bg-sidebar-accent text-sidebar-primary" : "text-sidebar-foreground/80")}>
@@ -74,6 +79,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const compactNavigation = useRef<HTMLDivElement>(null);
   const navigationToggle = useRef<HTMLButtonElement>(null);
   const auth = useAuthState();
+  const theme = useWorkbenchTheme();
   const homeHref = auth.signedIn ? "/workspace" : "/";
   useEffect(() => setOpen(false), [location]);
   useEffect(() => {
@@ -163,7 +169,7 @@ export function Shell({ children }: { children: ReactNode }) {
     </nav>
   );
   const side = (
-    <div className="flex h-full flex-col overflow-y-auto bg-sidebar text-sidebar-foreground">
+    <div className="flex h-full flex-col overflow-y-auto bg-sidebar text-sidebar-foreground md:rounded-r-3xl">
       <Link href={homeHref} className="flex items-center gap-2.5 px-4 py-5" data-testid="link-brand">
         <svg viewBox="0 0 28 28" className="h-7 w-7" aria-hidden>
           <circle cx="5" cy="14" r="3" fill="hsl(var(--sidebar-primary))" />
@@ -178,7 +184,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </Link>
       {nav}
-      <AccountFooter />
+      <AccountFooter theme={theme} />
     </div>
   );
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Download, Laptop, Network } from "lucide-react";
 import { HandleSSOCallback, SignIn, SignUp } from "@clerk/react";
 import { useAuthState } from "@/lib/auth-context";
 import { GitHubSignIn } from "@/components/github-sign-in";
@@ -29,7 +29,7 @@ function AccountCard({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={card} className="mx-auto w-[440px] max-w-full overflow-hidden rounded-xl border border-[#E4E4E6] bg-[#FBFBF9] shadow-sm">
+    <div ref={card} className="mx-auto w-[440px] max-w-full overflow-hidden rounded-3xl border border-[#E4E4E6] bg-[#FBFBF9] shadow-[0_18px_40px_-24px_rgba(19,18,21,0.35)]">
       {children}
       {socialGroup && createPortal(<GitHubSignIn />, socialGroup)}
     </div>
@@ -38,6 +38,34 @@ function AccountCard({ children }: { children: ReactNode }) {
 
 function AuthLoading() {
   return <div role="status" className="flex min-h-72 items-center justify-center p-8 text-sm text-muted-foreground">Loading sign-in options…</div>;
+}
+
+const POINTS = [
+  [Network, "See where your retries multiply"],
+  [Laptop, "Tests run on your own machine"],
+  [Download, "Download what was found as JSON"],
+] as const;
+
+/** One request fanning out through two services, and what an account is for. */
+function AuthArt() {
+  return (
+    <div className="hidden max-w-[380px] lg:block">
+      <svg viewBox="0 0 320 170" className="w-full text-muted-foreground" aria-hidden>
+        <path d="M40 85 L130 40 M40 85 L130 130 M174 40 L269 18 M174 40 L269 62 M174 130 L269 108 M174 130 L269 152" stroke="currentColor" strokeWidth="1.2" strokeDasharray="5 4" className="edge-flow" fill="none" />
+        <circle cx="40" cy="85" r="18" fill="hsl(var(--primary))" />
+        {[40, 130].map((y) => <rect key={y} x="130" y={y - 16} width="44" height="32" rx="12" fill="hsl(var(--primary) / .15)" stroke="hsl(var(--primary))" />)}
+        {[18, 62, 108, 152].map((y) => <circle key={y} cx="280" cy={y} r="11" fill="hsl(var(--card))" stroke="currentColor" />)}
+      </svg>
+      <ul className="mt-6 space-y-3">
+        {POINTS.map(([Icon, text]) => (
+          <li key={text} className="flex items-center gap-3 text-sm">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden><Icon className="h-4 w-4" /></span>
+            {text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function AuthFrame({ eyebrow, children }: { eyebrow: string; children: ReactNode }) {
@@ -49,13 +77,16 @@ function AuthFrame({ eyebrow, children }: { eyebrow: string; children: ReactNode
         </Link>
         <span className="font-display text-[15px]">CascadeGraph</span>
       </div>
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 py-10">
+      <div className="flex flex-1 items-center justify-center gap-16 py-10">
+        <AuthArt />
+        <div className="flex w-full max-w-[440px] flex-col items-center gap-5">
         <p className="font-editorial text-[15px] text-muted-foreground">{eyebrow}</p>
         <div className="rise w-full">{children}</div>
         <p className="max-w-[440px] text-center text-xs leading-relaxed text-muted-foreground">
           Your analyses are saved to your account and expire after 24 hours.
           Export any report you want to keep.
         </p>
+        </div>
       </div>
     </div>
   );
