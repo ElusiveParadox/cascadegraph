@@ -107,12 +107,14 @@ export default function HomePage() {
   return (
     <div className="min-h-[100dvh] bg-background" data-testid="page-home">
       <ScrollProgress />
-      <header className="cg-hero-header absolute inset-x-0 top-0 z-10 mx-auto flex w-full max-w-[1100px] items-center justify-between gap-2.5 px-5 py-5 text-white">
-        <span className="flex min-w-0 items-center gap-2.5">
-          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="h-9 w-9 shrink-0 transition-transform duration-500 hover:rotate-[360deg]" />
-          <span className="font-display hidden text-[20px] font-bold min-[420px]:inline">CascadeGraph</span>
-        </span>
-        <AccountLink />
+      <header className="cg-hero-header absolute inset-x-0 top-0 z-10 px-3 pt-3 text-white">
+        <div className="cg-nav mx-auto flex w-full max-w-[1100px] items-center justify-between gap-2.5 rounded-full py-2 pl-3 pr-2">
+          <span className="flex min-w-0 items-center gap-2.5">
+            <img src={`${import.meta.env.BASE_URL}logo-light.svg`} alt="" className="cg-logo h-10 w-10 shrink-0" />
+            <span className="font-display hidden text-[20px] font-bold min-[420px]:inline">CascadeGraph</span>
+          </span>
+          <AccountLink />
+        </div>
       </header>
       <main>
         <section className="cg-hero flex min-h-[100dvh] flex-col items-center justify-center px-5 pb-16 pt-24 text-center">
