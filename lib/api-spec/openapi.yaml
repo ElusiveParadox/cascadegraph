@@ -296,15 +296,15 @@ paths:
         "201": { description: Stored }
         "401": { description: The connection has ended }
         "409": { description: This test is no longer waiting for results }
-  /v1/agent/disconnect:
+  /v1/agent/session:
     post:
-      operationId: endAgent
+      operationId: resumeAgent
       tags: [measurement]
-      summary: The tool ends its own connection
-      description: "Sent as Authorization: Bearer <token>."
+      summary: The tool starts again with a saved connection
+      description: "Sent as Authorization: Bearer <token>. Drops any unfinished test."
       responses:
-        "204": { description: Disconnected }
-        "401": { description: The connection has already ended }
+        "200": { description: The connection is still valid, content: { application/json: { schema: { $ref: "#/components/schemas/AgentSession" } } } }
+        "401": { description: The connection has ended }
   /v1/simulations/{simulationId}:
     parameters:
       - { name: simulationId, in: path, required: true, schema: { type: string } }
@@ -570,9 +570,9 @@ components:
         assumptions: { type: array, maxItems: 20, items: { type: string, maxLength: 600 } }
     ConnectRequest:
       type: object
-      required: [code]
+      required: [code_sha256]
       properties:
-        code: { type: string, minLength: 12, maxLength: 40 }
+        code_sha256: { type: string, pattern: "^[0-9a-f]{64}$", description: SHA-256 of the login code in capitals }
         analysis_id: { type: ["string", "null"], maxLength: 64 }
     ComputerConnection:
       type: object
@@ -588,10 +588,16 @@ components:
         expires_at: { type: string }
     AgentLoginStatus:
       type: object
-      required: [token, expires_at]
+      required: [token, expires_at, expires_in]
       properties:
         token: { type: ["string", "null"] }
         expires_at: { type: ["string", "null"] }
+        expires_in: { type: ["integer", "null"], description: Seconds the connection has left }
+    AgentSession:
+      type: object
+      required: [expires_in]
+      properties:
+        expires_in: { type: integer, description: Seconds the connection has left }
     MeasuredCall:
       type: object
       required: [caller, target, attempts]

@@ -28,6 +28,7 @@ import type {
   AgentHello,
   AgentLogin,
   AgentLoginStatus,
+  AgentSession,
   AgentWork,
   Analysis,
   AnalysisInput,
@@ -2038,21 +2039,21 @@ export const useSubmitResult = <TError = ErrorType<void>,
       return useMutation(getSubmitResultMutationOptions(options), queryClient);
     }
 
-export const getEndAgentUrl = () => {
+export const getResumeAgentUrl = () => {
 
 
 
 
-  return `/api/v1/agent/disconnect`
+  return `/api/v1/agent/session`
 }
 
 /**
- * Sent as Authorization: Bearer <token>.
- * @summary The tool ends its own connection
+ * Sent as Authorization: Bearer <token>. Drops any unfinished test.
+ * @summary The tool starts again with a saved connection
  */
-export const endAgent = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+export const resumeAgent = async ( options?: Parameters<typeof customFetch>[1]): Promise<AgentSession> => {
 
-  return customFetch<void>(getEndAgentUrl(),
+  return customFetch<AgentSession>(getResumeAgentUrl(),
   {
     ...options,
     method: 'POST'
@@ -2065,13 +2066,13 @@ export const endAgent = async ( options?: Parameters<typeof customFetch>[1]): Pr
 
 
 
-export const getEndAgentMutationKey = () => ['endAgent'] as const;
+export const getResumeAgentMutationKey = () => ['resumeAgent'] as const;
 
-export const getEndAgentMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext> => {
+export const getResumeAgentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resumeAgent>>, TError,void, TContext> => {
 
-const mutationKey = getEndAgentMutationKey();
+const mutationKey = getResumeAgentMutationKey();
 const {mutation: mutationOptions, request: requestOptions} = options ?
       options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
       options
@@ -2081,10 +2082,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endAgent>>, void> = () => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resumeAgent>>, void> = () => {
 
 
-          return  endAgent(requestOptions)
+          return  resumeAgent(requestOptions)
         }
 
 
@@ -2094,24 +2095,24 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
   return  { mutationFn, ...mutationOptions }}
 
-    export type EndAgentMutationResult = NonNullable<Awaited<ReturnType<typeof endAgent>>>
+    export type ResumeAgentMutationResult = NonNullable<Awaited<ReturnType<typeof resumeAgent>>>
 
-    export type EndAgentMutationError = ErrorType<void>
+    export type ResumeAgentMutationError = ErrorType<void>
 
 
     /**
- * Sent as Authorization: Bearer <token>.
- * @summary The tool ends its own connection
+ * Sent as Authorization: Bearer <token>. Drops any unfinished test.
+ * @summary The tool starts again with a saved connection
  */
-export const useEndAgent = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+export const useResumeAgent = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resumeAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
  , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof endAgent>>,
+        Awaited<ReturnType<typeof resumeAgent>>,
         TError,
         void,
         TContext
       > => {
-      return useMutation(getEndAgentMutationOptions(options), queryClient);
+      return useMutation(getResumeAgentMutationOptions(options), queryClient);
     }
 
 export const getGetSimulationUrl = (simulationId: string,) => {

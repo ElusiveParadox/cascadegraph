@@ -7,29 +7,40 @@ use reqwest::Url;
 use crate::Result;
 
 pub const HELP: &str = "\
-cascadegraph-measure: test how your services really behave when one of them fails.
+cg: test how your services really behave when one of them fails.
 
 Run it in your project folder, with Docker Desktop running.
 
-Connect to CascadeGraph and start tests from its Measure tab:
+Commands:
+  cg login                 connect to CascadeGraph, then start tests from its Measure tab
+  cg --path /checkout/1    count retries here, without sending anything
+  cg help                  show this help
+  cg version               show the version
 
-  cascadegraph-measure login --server URL --path /checkout/1
+cg login shows a 12-character code. Enter it on the web page while signed in.
+The first time, it asks for a path to test, and for your site's address if this copy
+has none built in. It remembers what you type.
 
-It shows a 12-character code. Enter it on the web page while signed in.
+A connection lasts up to 6 hours. It is saved in your macOS Keychain, so running
+cg login again in the same folder resumes it without a code. Ctrl+C only stops the tool.
 
-Or count retries here, without sending anything:
+Disconnect from the web page only: Measure tab, Disconnect computer.
 
-  cascadegraph-measure --path /checkout/1 [--requests N] [--delay SERVICE=MS]
+Options for cg login:
+  --server URL         CascadeGraph address
+  --path PATH          GET request to send to your entry service
+  --new                ignore the saved connection and show a new code
 
+Options for a local count:
   --path PATH          GET request to send to your entry service (required)
-  --entry SERVICE      service that receives it (guessed when only one fits)
+  --requests N         requests per scenario, 1-20 (default 5)
+  --delay SERVICE=MS   also delay SERVICE by 1-10000 ms
+
+Options for both:
+  --entry SERVICE      service that receives the request (guessed when only one fits)
   --entry-port PORT    its port inside the container (guessed from the Compose file)
   --compose FILE       Compose file (default: the one in this folder)
   --pass-env NAME      let the Compose file read this shell variable (repeatable)
-  --server URL         CascadeGraph address (login)
-  --requests N         requests per scenario, 1-20 (default 5; not with login)
-  --delay SERVICE=MS   also delay SERVICE by 1-10000 ms (not with login)
-  --version, --help
 
 It builds and runs YOUR project's code on this computer, so use it only on code you trust.
 With login, the project is also read here, in a container with no network, and the
@@ -38,14 +49,18 @@ file names, line numbers and function names. Source code, request paths, headers
 bodies and environment values are never sent.";
 
 pub struct Options {
-    pub path: String,
+    pub login: bool,
+    /// Show a new code even if a connection is saved.
+    pub new: bool,
+    /// Always given for a local count; `login` can ask for it.
+    pub path: Option<String>,
     pub entry: Option<String>,
     pub entry_port: Option<u16>,
     pub compose: Option<PathBuf>,
     pub requests: u32,
     pub delay: Option<(String, u64)>,
     pub pass_env: Vec<String>,
-    /// The CascadeGraph to log in to; without it nothing is sent anywhere.
+    /// Given with `--server`; `login` otherwise uses the one it remembers.
     pub server: Option<Url>,
 }
 
@@ -68,12 +83,24 @@ fn is_env_name(value: &str) -> bool {
         && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+/// The address this copy of the tool was built for, from SITE_URL (see build.rs).
+pub fn built_in_site() -> Option<Url> {
+    option_env!("CG_SITE_URL").and_then(|address| server_url(address).ok())
+}
+
+pub fn request_path(value: &str) -> Result<String> {
+    if !value.starts_with('/') || value.len() > 512 || !value.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("the path must start with / and contain no spaces".into());
+    }
+    Ok(value.into())
+}
+
 /// HTTPS only; plain HTTP is accepted for a CascadeGraph running on this computer.
-fn server_url(value: &str) -> Result<Url> {
-    let url = Url::parse(value).map_err(|_| "--server is not a valid address")?;
+pub fn server_url(value: &str) -> Result<Url> {
+    let url = Url::parse(value).map_err(|_| "the site address is not valid; it looks like https://example.com")?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     if !(url.scheme() == "https" || url.scheme() == "http" && local) {
-        return Err("--server must use https:// (http:// only for localhost)".into());
+        return Err("the site address must use https:// (http:// only for localhost)".into());
     }
     if !url.username().is_empty()
         || url.password().is_some()
@@ -81,7 +108,7 @@ fn server_url(value: &str) -> Result<Url> {
         || url.query().is_some()
         || url.fragment().is_some()
     {
-        return Err("--server must be just the site address, such as https://example.com".into());
+        return Err("give just the site address, such as https://example.com".into());
     }
     Ok(url)
 }
@@ -90,7 +117,15 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
     let mut args = args.peekable();
     let (mut path, mut entry, mut entry_port, mut compose) = (None, None, None, None);
     let (mut requests, mut delay, mut pass_env) = (None, None, Vec::new());
-    let mut server = None;
+    let (mut server, mut new) = (None, false);
+    match args.peek().map(String::as_str) {
+        None | Some("help") => return Ok(Command::Help),
+        Some("version") => return Ok(Command::Version),
+        Some(word) if !word.starts_with('-') && word != "login" => {
+            return Err(format!("unknown command {word:?}; see cg help"))
+        }
+        _ => {}
+    }
     let login = args.next_if(|a| a == "login").is_some();
     while let Some(flag) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{flag} needs a value"));
@@ -134,25 +169,26 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
                 pass_env.push(name);
             }
             "--server" => server = Some(server_url(&value()?)?),
-            other => return Err(format!("unknown option {other:?}; see --help")),
+            "--new" => new = true,
+            other => return Err(format!("unknown option {other:?}; see cg help")),
         }
     }
-    let path = path.ok_or("--path is required, for example --path /checkout/1")?;
-    if !path.starts_with('/') || path.len() > 512 || !path.bytes().all(|b| b.is_ascii_graphic()) {
-        return Err("--path must start with / and contain no spaces".into());
-    }
+    let path = path.map(|value| request_path(&value)).transpose()?;
     if entry.as_deref().is_some_and(|name| !is_service_name(name)) {
         return Err("--entry is not a service name".into());
     }
-    match (login, &server) {
-        (false, Some(_)) => return Err("--server belongs to the login command".into()),
-        (true, None) => return Err("login needs --server; copy the command from the web page".into()),
-        _ => {}
+    if !login && (server.is_some() || new) {
+        return Err("--server and --new belong to the login command".into());
+    }
+    if !login && path.is_none() {
+        return Err("--path is required, for example --path /checkout/1".into());
     }
     if login && (requests.is_some() || delay.is_some()) {
         return Err("with login, choose --requests and --delay on the Measure tab".into());
     }
     Ok(Command::Run(Box::new(Options {
+        login,
+        new,
         path,
         entry,
         entry_port,
@@ -197,6 +233,22 @@ mod tests {
     }
 
     #[test]
+    fn login_needs_nothing_else_and_help_lists_the_commands() {
+        let Ok(Command::Run(options)) = run(&["login"]) else {
+            panic!("should parse")
+        };
+        assert!(options.login && options.server.is_none() && options.path.is_none());
+        for args in [&[][..], &["help"], &["--help"], &["login", "--help"]] {
+            assert!(matches!(run(args), Ok(Command::Help)), "{args:?}");
+        }
+        assert!(matches!(run(&["version"]), Ok(Command::Version)));
+        assert!(run(&["logout"]).is_err());
+        for command in ["cg login", "cg help", "cg version", "Disconnect from the web page only"] {
+            assert!(HELP.contains(command), "{command}");
+        }
+    }
+
+    #[test]
     fn only_login_takes_a_server() {
         let server = ["--server", "https://example.com", "--path", "/x"];
         let login = [&["login"][..], &server].concat();
@@ -205,7 +257,7 @@ mod tests {
         };
         assert!(options.server.is_some());
         assert!(run(&server).is_err());
-        assert!(run(&["login", "--path", "/x"]).is_err());
+        assert!(run(&["--path", "/x", "--new"]).is_err());
         assert!(run(&[&login[..], &["--requests", "3"]].concat()).is_err());
         assert!(run(&[&login[..], &["--code", "abc"]].concat()).is_err());
     }

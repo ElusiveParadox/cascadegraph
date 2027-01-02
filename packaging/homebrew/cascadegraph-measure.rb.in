@@ -18,16 +18,18 @@ class CascadegraphMeasure < Formula
 
   def install
     bin.install "cascadegraph-measure"
+    bin.install_symlink bin/"cascadegraph-measure" => "cg"
   end
 
   def caveats
     <<~EOS
-      Needs Docker Desktop, running. In your project folder, run the
-      "cascadegraph-measure login" command shown on your CascadeGraph site.
+      Needs Docker Desktop, running. In your project folder, run "cg login".
+      "cg help" lists every command.
     EOS
   end
 
   test do
     assert_equal "cascadegraph-measure #{version}", shell_output("#{bin}/cascadegraph-measure --version").strip
+    assert_match "cg login", shell_output("#{bin}/cg help")
   end
 end

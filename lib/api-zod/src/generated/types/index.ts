@@ -10,6 +10,7 @@ export * from './agent';
 export * from './agentHello';
 export * from './agentLogin';
 export * from './agentLoginStatus';
+export * from './agentSession';
 export * from './agentWork';
 export * from './analysis';
 export * from './analysisInput';

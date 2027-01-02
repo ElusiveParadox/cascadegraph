@@ -10,7 +10,7 @@ test("the homepage leads with the install command, not sign-up", async ({ page, 
   await page.getByTestId("text-install-command-copy").click();
   await expect(page.getByTestId("text-install-command-copy")).toContainText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("brew install elusiveparadox/tap/cascadegraph-measure");
-  await expect(page.getByTestId("text-login-command")).toContainText("cascadegraph-measure login --server");
+  await expect(page.getByTestId("text-login-command")).toHaveText("cg login");
   await expect(page.getByRole("link", { name: /sign up|create .*account/i })).toHaveCount(0);
   await page.getByTestId("link-home-connect").click();
   await expect(page.getByTestId("input-login-code")).toBeVisible();

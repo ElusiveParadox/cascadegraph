@@ -3,7 +3,8 @@ import { ArrowRight, ShieldCheck } from "lucide-react";
 import { Command } from "@/components/command";
 import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/lib/auth-context";
-import { INSTALL, loginCommand } from "@/lib/tool";
+import { LoginCommand } from "@/components/login-command";
+import { INSTALL } from "@/lib/tool";
 
 const FEATURES = [
   ["Stress test", "Send up to 1,000 requests, 50 at a time, and see response times and status codes."],
@@ -18,7 +19,7 @@ const PRIVACY = [
   "Testing and source analysis run on your own computer, in Docker. CascadeGraph's server never runs your code.",
   "The tool does not send your source code, request paths, headers, bodies or environment values.",
   "Your account receives service names and calls, retry settings, security findings with file names, line numbers and function names, call counts, status codes and timings. Only your account can open them, and they are removed after 24 hours.",
-  "Nothing is connected until you enter your terminal's code. The code works once and expires after 10 minutes, and you can disconnect at any time.",
+  "Nothing is connected until you enter your terminal's code. The code works once and expires after 10 minutes. A connection lasts up to 6 hours, and you can disconnect it sooner from this website.",
 ] as const;
 
 const INPUTS = [
@@ -97,8 +98,8 @@ export default function HomePage() {
               <p>Copy the Homebrew command above and run it in your terminal.</p>
             </Step>
             <Step number={2} title="Log in from your project folder">
-              <p>Replace <span className="num">/checkout/1</span> with a GET path that reaches your other services. The tool asks before it starts anything, then shows a 12-character code.</p>
-              <Command text={loginCommand("/checkout/1")} testId="text-login-command" />
+              <p>Run this in your project folder. The tool asks before it starts anything, then shows a 12-character code.</p>
+              <LoginCommand testId="text-login-command" />
             </Step>
             <Step number={3} title="Sign in and enter the code">
               <p>This connects your computer to your account. Then start tests from the browser and read the results there.</p>

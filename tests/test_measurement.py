@@ -1,6 +1,7 @@
 """The login code, the connected tool, queued tests and the like-for-like prediction."""
 
 import asyncio
+import hashlib
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -104,7 +105,9 @@ def status(tool, started):
 
 
 def claim(browser, code, aid=None):
-    return browser.post("/api/v1/connections", json={"code": code, "analysis_id": aid})
+    """As the web page sends it: only the code's SHA-256."""
+    body = {"code_sha256": hashlib.sha256(code.encode()).hexdigest(), "analysis_id": aid}
+    return browser.post("/api/v1/connections", json=body)
 
 
 def poll(tool, token):
@@ -204,14 +207,38 @@ def test_a_login_code_is_twelve_capitals_and_digits_and_waits_for_the_user():
     async def check(browser, tool, aid):
         started = await login(tool)
         assert len(started["code"]) == 12 and set(started["code"]) <= set(pairing.ALPHABET)
-        assert (await status(tool, started)).json() == {"token": None, "expires_at": None}
-        # Typed in lower case and in groups, as a person might.
-        typed = f" {started['code'][:4]}-{started['code'][4:8]} {started['code'][8:]} ".lower()
-        assert (await claim(browser, typed, aid)).json() == {"analysis_id": aid}
+        assert (await status(tool, started)).json() == {"token": None, "expires_at": None, "expires_in": None}
+        assert started["code"] not in logins.pending, "the server keeps no readable code"
+        plain = await browser.post("/api/v1/connections", json={"code": started["code"], "analysis_id": aid})
+        assert plain.status_code == 422, "the code itself is not accepted"
+        assert (await claim(browser, started["code"], aid)).json() == {"analysis_id": aid}
         token = (await status(tool, started)).json()["token"]
         # A lost reply does not strand the tool.
         assert (await status(tool, started)).json()["token"] == token
         assert (await poll(tool, token)).json() == {"job": None}
+
+    asyncio.run(with_shop(check))
+
+
+def test_a_connection_lasts_six_hours_unless_the_owner_ends_it():
+    async def check(browser, tool, aid):
+        before = datetime.now(UTC)
+        token = await connected(browser, tool, aid)
+        expires = datetime.fromisoformat((await read(browser, aid))["agent"]["expires_at"])
+        assert timedelta(hours=6) <= expires - before < timedelta(hours=6, minutes=1)
+        assert (await browser.delete(f"/api/v1/analyses/{aid}/agent")).status_code == 204
+        assert (await poll(tool, token)).status_code == 401
+
+    asyncio.run(with_shop(check))
+
+
+def test_a_connection_does_not_outlast_its_analysis():
+    async def check(browser, tool, aid):
+        data = await read(browser, aid)
+        data["expires_at"] = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
+        await app.state.storage.run(store.save_analysis, browser.cookies["cg_session"], data, mutation=True)
+        await connected(browser, tool, aid)
+        assert (await read(browser, aid))["agent"]["expires_at"] == data["expires_at"]
 
     asyncio.run(with_shop(check))
 
@@ -234,7 +261,7 @@ def test_wrong_used_and_expired_codes_are_refused():
         assert (await claim(browser, started["code"], aid)).status_code == 201
         assert (await claim(browser, started["code"], aid)).status_code == 422
         late = await login(tool)
-        logins.pending[late["code"]].expires_at = datetime.now(UTC)
+        logins.pending[pairing.fingerprint(late["code"])].expires_at = datetime.now(UTC)
         assert (await claim(browser, late["code"], aid)).status_code == 422
         assert (await status(tool, late)).status_code == 401
 
@@ -341,15 +368,35 @@ def test_limits_on_what_can_be_asked():
     asyncio.run(with_shop(check))
 
 
-def test_either_side_can_disconnect():
+def resume(tool, token):
+    return tool.post("/api/v1/agent/session", headers=bearer(token))
+
+
+def test_only_the_web_page_can_disconnect():
     async def check(browser, tool, aid):
         token = await connected(browser, tool, aid)
+        # The tool has no way to end a connection, so a stopped tool can resume it.
+        assert (await tool.post("/api/v1/agent/disconnect", headers=bearer(token))).status_code in {404, 405}
+        left = (await resume(tool, token)).json()["expires_in"]
+        assert 6 * 3600 - 60 < left <= 6 * 3600
         assert (await browser.delete(f"/api/v1/analyses/{aid}/agent")).status_code == 204
-        assert (await poll(tool, token)).status_code == 401
-        token = await connected(browser, tool, aid)
-        assert (await tool.post("/api/v1/agent/disconnect", headers=bearer(token))).status_code == 204
         assert (await read(browser, aid))["agent"] is None
         assert (await poll(tool, token)).status_code == 401
+        assert (await resume(tool, token)).status_code == 401
+
+    asyncio.run(with_shop(check))
+
+
+def test_a_resumed_tool_does_not_run_a_test_left_over_from_before():
+    async def check(browser, tool, aid):
+        token = await connected(browser, tool, aid)
+        assert (await run_test(browser, aid, **STRESS)).status_code == 202
+        assert (await resume(tool, token)).status_code == 200
+        agent = (await read(browser, aid))["agent"]
+        assert agent["job"] is None and agent["last_seen"] is None
+        assert "restarted" in agent["last_error"]
+        assert (await poll(tool, token)).json() == {"job": None}
+        assert (await resume(tool, f"{aid}.wrong")).status_code == 401
 
     asyncio.run(with_shop(check))
 

@@ -432,10 +432,10 @@ export interface ProjectReport {
 
 export interface ConnectRequest {
   /**
-     * @minLength 12
-     * @maxLength 40
+     * SHA-256 of the login code in capitals
+     * @pattern ^[0-9a-f]{64}$
      */
-  code: string;
+  code_sha256: string;
   /**
      * @maxLength 64
      * @nullable
@@ -458,6 +458,16 @@ export interface AgentLoginStatus {
   token: string | null;
   /** @nullable */
   expires_at: string | null;
+  /**
+     * Seconds the connection has left
+     * @nullable
+     */
+  expires_in: number | null;
+}
+
+export interface AgentSession {
+  /** Seconds the connection has left */
+  expires_in: number;
 }
 
 export interface MeasurementUpload {

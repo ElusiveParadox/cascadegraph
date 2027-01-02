@@ -131,7 +131,8 @@ class UserMeasurement(StrictModel):
 class ConnectRequest(StrictModel):
     """The code shown by `login`, typed by the signed-in user."""
 
-    code: str = Field(min_length=12, max_length=40)
+    # SHA-256 of the code in capitals, so the code itself never leaves the page.
+    code_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     # Attach the computer to this uploaded project; omit to connect without source.
     analysis_id: str | None = Field(default=None, max_length=64)
 

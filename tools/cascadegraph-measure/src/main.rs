@@ -9,6 +9,7 @@ mod load;
 mod options;
 mod proxy;
 mod report;
+mod store;
 
 use std::{
     io::{IsTerminal, Write},
@@ -29,6 +30,7 @@ use docker::Project;
 use options::Options;
 use proxy::{Fault, Recorder, Upstream};
 use report::{Call, JobResult, Report, Scenario, Stress, StressCall};
+use store::{Connection, Saved};
 
 pub type Result<T> = std::result::Result<T, String>;
 
@@ -36,8 +38,8 @@ const MAX_TARGETS: usize = 8;
 const MAX_CALLS: usize = 20;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const POLL: Duration = Duration::from_secs(3);
-/// A forgotten connection stops itself, so it does not keep a free database awake.
-const IDLE_LIMIT: Duration = Duration::from_secs(15 * 60);
+/// The server ends a connection after this long too.
+const CONNECTION_LIMIT: Duration = Duration::from_secs(6 * 60 * 60);
 const MAX_FAILED_POLLS: u32 = 40;
 /// The server gives up on a test after six minutes.
 const JOB_LIMIT: Duration = Duration::from_secs(330);
@@ -61,23 +63,56 @@ impl Interrupts {
     }
 }
 
-/// Only an explicit "y" typed at a terminal counts as yes.
-async fn confirm(question: &str, interrupts: &mut Interrupts) -> Result<bool> {
+/// One line typed at a terminal.
+async fn ask(question: &str, interrupts: &mut Interrupts) -> Result<String> {
     if !std::io::stdin().is_terminal() {
         return Err("run this in a terminal: it asks before it starts or sends anything".into());
     }
-    print!("\n{question} [y/N] ");
+    print!("{question} ");
     std::io::stdout().flush().map_err(|e| e.to_string())?;
     let (sender, receiver) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
         let mut line = String::new();
         let read = std::io::stdin().read_line(&mut line).is_ok();
-        let _ = sender.send(read && matches!(line.trim(), "y" | "Y" | "yes"));
+        let _ = sender.send(if read { line.trim().to_string() } else { String::new() });
     });
     tokio::select! {
-        answer = receiver => Ok(answer.unwrap_or(false)),
+        answer = receiver => Ok(answer.unwrap_or_default()),
         () = interrupts.next() => Err("interrupted".into()),
     }
+}
+
+/// Only an explicit "y" counts as yes.
+async fn confirm(question: &str, interrupts: &mut Interrupts) -> Result<bool> {
+    let answer = ask(&format!("\n{question} [y/N]"), interrupts).await?;
+    Ok(matches!(answer.as_str(), "y" | "Y" | "yes"))
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn time_left(expires: u64) -> String {
+    let minutes = expires.saturating_sub(now()) / 60;
+    format!("{} h {} min", minutes / 60, minutes % 60)
+}
+
+fn remember(saved: &Saved) {
+    if let Err(error) = store::save(saved) {
+        println!("Not saved: {error}. You will be asked again next time.");
+    }
+}
+
+/// What earlier runs saved, with connections whose time is over deleted.
+fn remembered() -> Saved {
+    let mut saved = store::load().unwrap_or_else(|error| {
+        println!("Could not read what was saved: {error}.");
+        Saved::default()
+    });
+    if saved.drop_expired(now()) {
+        remember(&saved);
+    }
+    saved
 }
 
 fn compose_file(options: &Options) -> Result<PathBuf> {
@@ -266,7 +301,7 @@ async fn plan(options: &Options) -> Result<Plan> {
     })
 }
 
-fn describe(plan: &Plan, options: &Options) {
+fn describe(plan: &Plan, options: &Options, path: &str, server: Option<&Url>) {
     println!(
         "\nThis BUILDS AND RUNS the code in {} on this computer.",
         plan.project.directory.display()
@@ -276,20 +311,20 @@ fn describe(plan: &Plan, options: &Options) {
     for route in &plan.routes {
         println!("  {} -> {}  (through {})", route.caller, route.target, route.variable);
     }
-    match &options.server {
+    match server {
         None => println!(
-            "\n{} GET {} request(s) to {} in each scenario. Nothing is sent anywhere.",
-            options.requests, options.path, plan.entry
+            "\n{} GET {path} request(s) to {} in each scenario. Nothing is sent anywhere.",
+            options.requests, plan.entry
         ),
         Some(server) => println!(
             "\nThe source in that folder is read here, in a container with no network. Once you\n\
              connect, {server} receives the results: service names and calls, retry\n\
              settings, security findings, and the file names, line numbers and function names\n\
              behind them. The source itself is not sent.\n\
-             \nUntil you press Ctrl+C, tests started there will send GET {} to {}:\n\
+             \nWhile connected (6 hours at most), tests started there will send GET {path} to {}:\n\
              at most {} requests per test, {} at a time. Call counts, status codes and\n\
-             durations are sent there automatically after each test.",
-            options.path,
+             durations are sent there automatically after each test.\n\
+             Change the site or path with --server or --path.",
             plan.entry,
             load::MAX_REQUESTS,
             load::MAX_CONCURRENCY
@@ -489,11 +524,11 @@ async fn send_analysis(session: &Session, plan: &Plan) {
     }
 }
 
-/// Runs the tests started in the web page until the connection ends.
-async fn serve(session: &Session, plan: &Plan, stack: &Stack) -> Result<()> {
-    println!("\nConnected. Start a test on the Measure tab. Press Ctrl+C to stop.");
-    let (mut idle_since, mut failures) = (Instant::now(), 0);
-    while idle_since.elapsed() < IDLE_LIMIT {
+/// Runs the tests started in the web page. Returns once the connection is over.
+async fn serve(session: &Session, plan: &Plan, stack: &Stack, expires: u64) -> Result<()> {
+    println!("\nConnected. Start a test on the Measure tab. Press Ctrl+C to stop the tool.");
+    let mut failures = 0;
+    while now() < expires {
         match session.poll().await {
             Ok(Some(job)) => {
                 failures = 0;
@@ -509,7 +544,6 @@ async fn serve(session: &Session, plan: &Plan, stack: &Stack) -> Result<()> {
                     Ok(()) => println!("Results sent."),
                     Err(error) => println!("Results not sent: {error}"),
                 }
-                idle_since = Instant::now();
             }
             Ok(None) => failures = 0,
             Err(Trouble::Ended) => {
@@ -525,54 +559,132 @@ async fn serve(session: &Session, plan: &Plan, stack: &Stack) -> Result<()> {
         }
         tokio::time::sleep(POLL).await;
     }
-    println!("\nNo test for 15 minutes; disconnecting.");
+    println!("\nThe 6-hour connection is over.");
     Ok(())
 }
 
 /// Shows a code and waits until its owner types it into the web page.
-async fn log_in(server: &Url, plan: &Plan, interrupts: &mut Interrupts) -> Result<Session> {
+async fn log_in(server: &Url, plan: &Plan) -> Result<(Session, u64)> {
     let mut callers: Vec<String> = plan.routes.iter().map(|r| r.caller.clone()).collect();
     callers.sort();
     callers.dedup();
-    let waiting = async {
-        let login = Session::login(
-            server,
-            &Hello {
-                tool_version: VERSION,
-                entry_service: &plan.entry,
-                targets: &plan.targets,
-                callers: &callers,
-            },
-        )
-        .await?;
-        let page = server.join("connect").map_err(|e| e.to_string())?;
-        println!("\nYour code:  {}\n", login.code);
-        println!("Sign in at {page} and enter it within 10 minutes.");
-        println!("Waiting for the code. Press Ctrl+C to cancel.");
-        login.wait(POLL, MAX_FAILED_POLLS).await
-    };
-    tokio::select! {
-        session = waiting => session,
-        () = interrupts.next() => Err("interrupted".into()),
+    let login = Session::login(
+        server,
+        &Hello {
+            tool_version: VERSION,
+            entry_service: &plan.entry,
+            targets: &plan.targets,
+            callers: &callers,
+        },
+    )
+    .await?;
+    let page = server.join("connect").map_err(|e| e.to_string())?;
+    println!("\nYour code:  {}\n", login.code);
+    println!("Sign in at {page} and enter it within 10 minutes.");
+    println!("The connection then lasts up to 6 hours. Only the web page can disconnect it.");
+    println!("Waiting for the code. Press Ctrl+C to cancel.");
+    login.wait(POLL, MAX_FAILED_POLLS).await
+}
+
+/// Resumes the saved connection, or shows a code and waits for it to be entered.
+/// Returns the connection and when it ends.
+async fn connect(server: &Url, plan: &Plan, path: &str, new: bool, saved: &mut Saved) -> Result<(Session, u64)> {
+    let directory = plan.project.directory.display().to_string();
+    let until = |left: u64| now() + left.min(CONNECTION_LIMIT.as_secs());
+    let token = saved
+        .token(&directory, server.as_str(), &plan.entry, &plan.targets)
+        .filter(|_| !new)
+        .map(String::from);
+    let mut resumed = None;
+    if let Some(token) = token {
+        resumed = Session::resume(server, &token).await?;
+        if resumed.is_none() {
+            println!("\nThe saved connection has ended.");
+            saved.forget(&directory);
+            remember(saved);
+        }
     }
+    let (session, expires, connection) = match resumed {
+        Some((session, left)) => {
+            let expires = until(left);
+            let id = session.token().split_once('.').map_or("", |(id, _)| id);
+            let page = server.join(&format!("measure/{id}")).map_err(|e| e.to_string())?;
+            println!(
+                "\nResumed the saved connection, no code needed. {} left.\nStart tests at {page}",
+                time_left(expires)
+            );
+            println!("To connect somewhere else, run cg login --new.");
+            (session, expires, None)
+        }
+        None => {
+            let (session, left) = log_in(server, plan).await?;
+            let expires = until(left);
+            let connection = Connection {
+                server: server.to_string(),
+                token: session.token().into(),
+                expires,
+                entry: plan.entry.clone(),
+                targets: plan.targets.clone(),
+            };
+            (session, expires, Some(connection))
+        }
+    };
+    // Remembered only once they have worked, so a mistyped address is not kept.
+    // The built-in address is not saved, so a newer build can move to a new one.
+    saved.server = (options::built_in_site().as_ref() != Some(server)).then(|| server.to_string());
+    let project = saved.projects.entry(directory).or_default();
+    project.path = path.into();
+    if connection.is_some() {
+        project.connection = connection;
+    }
+    remember(saved);
+    Ok((session, expires))
 }
 
 async fn run(options: Options) -> Result<()> {
     let mut interrupts = Interrupts::new()?;
+    // A local count neither reads nor saves anything.
+    let mut saved = if options.login { remembered() } else { Saved::default() };
     let plan = plan(&options).await?;
-    describe(&plan, &options);
+    let directory = plan.project.directory.display().to_string();
+    let server = match (options.login, &options.server, &saved.server) {
+        (false, ..) => None,
+        (true, Some(url), _) => Some(url.clone()),
+        (true, None, Some(address)) => Some(options::server_url(address)?),
+        (true, None, None) if options::built_in_site().is_some() => options::built_in_site(),
+        (true, None, None) => {
+            let question = "Address of your CascadeGraph site (such as https://example.com):";
+            Some(options::server_url(&ask(question, &mut interrupts).await?)?)
+        }
+    };
+    let path = match options
+        .path
+        .clone()
+        .or_else(|| saved.projects.get(&directory).map(|p| p.path.clone()))
+    {
+        Some(path) => options::request_path(&path)?,
+        None => {
+            let question = "Path to test, a GET that reaches your other services (such as /checkout/1):";
+            options::request_path(&ask(question, &mut interrupts).await?)?
+        }
+    };
+    describe(&plan, &options, &path, server.as_ref());
     if !confirm("Start?", &mut interrupts).await? {
         println!("Nothing was started.");
         return Ok(());
     }
-    let stack = prepare(&plan, &options.path).await?;
+    let stack = prepare(&plan, &path).await?;
     // Log in first, so a code that is never entered costs no long build.
-    let session = match &options.server {
-        Some(server) => Some(log_in(server, &plan, &mut interrupts).await?),
+    let session = match &server {
+        Some(server) => Some(tokio::select! {
+            connected = connect(server, &plan, &path, options.new, &mut saved) => connected?,
+            () = interrupts.next() => return Err("interrupted".into()),
+        }),
         None => None,
     };
+    // True once the connection itself is over, not merely this run of the tool.
     let work = async {
-        if let Some(session) = &session {
+        if let Some((session, _)) = &session {
             send_analysis(session, &plan).await;
         }
         plan.project.up(&stack.config).await?;
@@ -580,20 +692,30 @@ async fn run(options: Options) -> Result<()> {
             wait_until_answering(&stack.client, service, *local).await?;
         }
         match &session {
-            Some(session) => serve(session, &plan, &stack).await,
+            Some((session, expires)) => serve(session, &plan, &stack, *expires).await.map(|()| true),
             None => {
                 retries(&plan, &stack, options.requests, options.delay.as_ref()).await;
-                Ok(())
+                Ok(false)
             }
         }
     };
     let outcome = tokio::select! {
         outcome = work => outcome,
-        // Ctrl+C is the normal way to end a connection.
-        () = interrupts.next() => if session.is_some() { Ok(()) } else { Err("interrupted".into()) },
+        // Ctrl+C is the normal way to stop the tool.
+        () = interrupts.next() => if session.is_some() { Ok(false) } else { Err("interrupted".into()) },
     };
-    if let Some(session) = &session {
-        session.disconnect().await;
+    if let Some((_, expires)) = &session {
+        if matches!(outcome, Ok(true)) {
+            saved.forget(&directory);
+            remember(&saved);
+            println!("The saved connection was deleted.");
+        } else {
+            println!(
+                "\nThe connection stays saved for {}: run cg login here to resume it.\n\
+                 To end it, choose Disconnect computer on the Measure tab.",
+                time_left(*expires)
+            );
+        }
     }
     println!("\nRemoving the temporary containers...");
     let removed = plan.project.down(&stack.config).await;

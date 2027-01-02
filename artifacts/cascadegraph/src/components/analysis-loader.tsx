@@ -13,7 +13,7 @@ export function awaitingAnalysis(a: Analysis | undefined): boolean {
 export function AwaitingAnalysis({ id }: { id: string }) {
   return (
     <EmptyState title="Waiting for your computer" action={<Button asChild variant="outline"><Link href={`/measure/${id}`} data-testid="link-open-measure">Open Measure</Link></Button>}>
-      Your computer reads the project and sends what it finds while <span className="num">cascadegraph-measure login</span> is running. It appears here by itself. If the terminal says no analysis was sent, it gives the reason there.
+      Your computer reads the project and sends what it finds while <span className="num">cg login</span> is running. It appears here by itself. If the terminal says no analysis was sent, it gives the reason there.
     </EmptyState>
   );
 }

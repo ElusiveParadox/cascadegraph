@@ -123,10 +123,25 @@ def finish(data, digest, job_id, measured, stress_run, error):
     return True, True
 
 
-def disconnect(data, digest=None):
-    """`digest` is given by the tool; the owner's browser may disconnect any tool."""
-    if digest is not None and not _valid(data.get("agent"), digest):
-        return False, False
+def seconds_left(expires_at: str) -> int:
+    return max(0, int(-_age(expires_at)))
+
+
+def resume(data, digest):
+    """A tool starting again with the connection it saved."""
+    agent = data.get("agent")
+    if not _valid(agent, digest):
+        return None, False
+    # It has only just started, so it cannot be working on an earlier test, and one
+    # queued long ago must not suddenly run.
+    if agent["job"]:
+        agent.update(job=None, last_error="The tool was restarted before the test finished")
+    agent.update(last_seen=None)
+    return {"expires_in": seconds_left(agent["expires_at"])}, True
+
+
+def disconnect(data):
+    """Only the owner's browser ends a connection."""
     data.update(agent=None)
     return True, True
 

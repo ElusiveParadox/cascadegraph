@@ -11,4 +11,9 @@ export interface AgentLoginStatus {
   token: string | null;
   /** @nullable */
   expires_at: string | null;
+  /**
+     * Seconds the connection has left
+     * @nullable
+     */
+  expires_in: number | null;
 }
