@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { ArrowRight, Check, ChevronDown, FileCode2, Info, ShieldCheck } from "lucide-react";
 import { DoNotRetry, SecretTracker, useSecrets } from "@/components/home/easter-eggs";
 import { burst, CountUp, Reveal, ScrollProgress, tilt } from "@/components/home/effects";
+import { HomeHeader } from "@/components/home/header";
 import { HeroScene } from "@/components/home/hero-scene";
 import { DataFlow, FeatureArt, StepArt, type Feature } from "@/components/home/illustrations";
 import { InstallTerminal } from "@/components/home/install-terminal";
@@ -117,15 +118,7 @@ export default function HomePage() {
   return (
     <div className="min-h-[100dvh] bg-background" data-testid="page-home">
       <ScrollProgress />
-      <header className="cg-hero-header absolute inset-x-0 top-0 z-10 px-3 pt-3 text-white">
-        <div className="cg-nav mx-auto flex w-full max-w-[1100px] items-center justify-between gap-2.5 rounded-full py-2 pl-3 pr-2">
-          <span className="flex min-w-0 items-center gap-2.5">
-            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="cg-logo h-10 w-10 shrink-0" />
-            <span className="font-display hidden text-[20px] font-bold min-[420px]:inline">CascadeGraph</span>
-          </span>
-          <AccountLink />
-        </div>
-      </header>
+      <HomeHeader><AccountLink /></HomeHeader>
       <main>
         <section className="cg-hero flex min-h-[100dvh] flex-col items-center justify-center px-5 pb-16 pt-24 text-center">
           <div className="cg-floor" aria-hidden />
@@ -153,7 +146,7 @@ export default function HomePage() {
 
         <Reveal>
         <section aria-labelledby="home-how">
-          <h2 id="home-how" className="font-display scroll-mt-6 text-2xl font-bold">How it works</h2>
+          <h2 id="home-how" className="font-display text-2xl font-bold">How it works</h2>
           <ol className="mt-6 grid gap-5">
             <Step number={1} title="Install the tool">
               <p>Copy this Homebrew command and run it in your terminal.</p>

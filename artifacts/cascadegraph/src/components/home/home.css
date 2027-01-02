@@ -23,6 +23,10 @@
 .cg-logo{border:2px solid #fff;border-radius:10px;transition:transform .5s}
 .cg-logo:hover{transform:rotate(360deg)}
 .cg-hero-header :focus-visible,.cg-hero :focus-visible{outline-color:#fff!important}
+/* The header stays on screen, so jumps and keyboard focus must land below it */
+html:has([data-testid="page-home"]){scroll-padding-top:84px}
+.cg-pinned .cg-nav{animation:cg-stick .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes cg-stick{0%{transform:translateY(-22px) scale(1.04,.82)}45%{transform:translateY(5px) scale(.985,1.08)}70%{transform:translateY(-3px) scale(1.008,.96)}100%{transform:none}}
 .cg-scroll-cue{position:absolute;bottom:14px;left:50%;translate:-50% 0;padding:4px;border-radius:999px;animation:cg-bob 1.8s ease-in-out infinite}
 @keyframes cg-bob{50%{transform:translateY(7px)}}
 

@@ -65,3 +65,12 @@ test("the sidebar leads with connecting a computer and has no validation tab", a
   await nav.getByTestId("link-nav-connect").click();
   await expect(page).toHaveURL(/\/connect$/);
 });
+
+test("the header stays at the top once the page is scrolled", async ({ page }) => {
+  await page.goto("/about");
+  const header = page.locator("header[data-pinned]");
+  await expect(header).toHaveAttribute("data-pinned", "false");
+  await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
+  await expect(header).toHaveAttribute("data-pinned", "true");
+  await expect(header.getByRole("link")).toBeInViewport();
+});
