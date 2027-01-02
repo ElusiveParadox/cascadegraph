@@ -18,10 +18,10 @@ export function AwaitingAnalysis({ id }: { id: string }) {
   );
 }
 
-export function WithAnalysis({ id, children, needsSource = true }: { id: string; children: (a: Analysis) => ReactNode; needsSource?: boolean }) {
+export function WithAnalysis({ id, children, needsSource = true, loading = <LoadingBlock rows={5} /> }: { id: string; children: (a: Analysis) => ReactNode; needsSource?: boolean; loading?: ReactNode }) {
   const q = useGetAnalysis(id, { query: { enabled: !!id, queryKey: getGetAnalysisQueryKey(id), refetchInterval: (query) => (needsSource && awaitingAnalysis(query.state.data) ? 3000 : false) } });
   useEffect(() => { if (q.data) writeSelection({ analysisId: q.data.id }); }, [q.data]);
-  if (q.isLoading) return <LoadingBlock rows={5} />;
+  if (q.isLoading) return <>{loading}</>;
   if (q.isError) {
     const status = (q.error as { status?: number } | null)?.status;
     if (status === 404) {

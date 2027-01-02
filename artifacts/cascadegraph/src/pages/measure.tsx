@@ -12,7 +12,7 @@ import { Command } from "@/components/command";
 import { ConnectForm } from "@/components/connect-form";
 import { LoginCommand } from "@/components/login-command";
 import { WithAnalysis } from "@/components/analysis-loader";
-import { EmptyState, ErrorPanel, PageHeader, Panel, Tag } from "@/components/common";
+import { EmptyState, ErrorPanel, Loader, PageHeader, Panel, Tag } from "@/components/common";
 import { INSTALL } from "@/lib/tool";
 import { fmtDate, fmtNum } from "@/lib/workspace";
 
@@ -258,7 +258,14 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
       <Panel title="2. Connect your project">
         {link !== "none" && agent ? (
           <div className="space-y-3" data-testid="section-connection">
-            <p className={link === "silent" ? "text-sm tone-warn-text" : "text-sm"} role="status">{STATUS[link]}</p>
+            {link === "starting" ? (
+              <>
+                <Loader label={STATUS.starting} />
+                <p className="text-xs text-muted-foreground">If your terminal shows an error, fix it there and run <span className="num">cg login</span> again.</p>
+              </>
+            ) : (
+              <p className={link === "silent" ? "text-sm tone-warn-text" : "text-sm"} role="status">{STATUS[link]}</p>
+            )}
             <p className="text-xs text-muted-foreground">
               Requests go to <span className="num">{agent.entry_service}</span> · tool {agent.tool_version} · connection ends {fmtDate(agent.expires_at)}
             </p>
@@ -300,5 +307,5 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
 
 export default function MeasurePage() {
   const { id } = useParams<{ id: string }>();
-  return <WithAnalysis id={id} needsSource={false}>{(a) => <MeasureView key={a.id} analysis={a} />}</WithAnalysis>;
+  return <WithAnalysis id={id} needsSource={false} loading={<Loader label="Loading your project…" className="justify-center py-16" />}>{(a) => <MeasureView key={a.id} analysis={a} />}</WithAnalysis>;
 }
