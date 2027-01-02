@@ -50,11 +50,12 @@ export function ErrorPanel({ error, onRetry, title = "Request failed" }: { error
   );
 }
 
-export function Loader({ label, className }: { label: ReactNode; className?: string }) {
+/** Says what is being waited for, above skeletons shaped like what will appear. */
+export function Loading({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div role="status" data-testid="status-loading" className={cn("flex items-center gap-3 text-sm text-muted-foreground", className)}>
-      <span aria-hidden className="h-6 w-6 shrink-0 animate-spin rounded-full border-[3px] border-primary/20 border-t-primary" />
-      <span>{label}</span>
+    <div role="status" aria-busy="true" data-testid="status-loading" className="space-y-3">
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <div aria-hidden className="space-y-3">{children}</div>
     </div>
   );
 }

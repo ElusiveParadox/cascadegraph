@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useConnectComputer } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { CodeBoxes } from "@/components/code-boxes";
-import { ErrorPanel, Loader } from "@/components/common";
+import { ErrorPanel, Loading } from "@/components/common";
+import { Skeleton } from "@/components/ui/skeleton";
 import { refreshAnalysis } from "@/lib/invalidate";
 import { createSecretCode } from "@/lib/secret-code";
 
@@ -52,7 +53,13 @@ export function ConnectForm({ analysisId, onConnected }: { analysisId?: string; 
         </div>
       </form>
       {/* Stays after success until the page shows the connected computer. */}
-      {(connect.isPending || connect.isSuccess) && <Loader label={connect.isPending ? "Checking your code…" : "Code accepted. Loading your computer…"} />}
+      {(connect.isPending || connect.isSuccess) && (
+        <Loading label={connect.isPending ? "Checking your code…" : "Code accepted. Loading your computer…"}>
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+          <Skeleton className="h-8 w-40" />
+        </Loading>
+      )}
       <p className="text-xs text-muted-foreground">
         Only enter a code that your own terminal is showing. Each character shows as * and cannot be shown again; codes never use 0, O, 1 or I. A code works once and expires after 10 minutes. The connection then lasts up to 6 hours, and you can disconnect it sooner on the Measure tab.
       </p>

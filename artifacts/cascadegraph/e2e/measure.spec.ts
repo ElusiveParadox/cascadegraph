@@ -88,7 +88,8 @@ test("a connected tool runs the stress test started on the Measure tab", async (
     const targets = [...new Set(edges.map((e) => e.target))];
     const login = await toolLogin(page, { entry_service: entry, targets });
     await enterCode(page, login.code);
-    await expect(page.getByTestId("section-connection").getByTestId("status-loading")).toContainText("building and starting");
+    await expect(page.getByTestId("section-connection")).toContainText("building and starting");
+    await expect(page.getByTestId("status-loading")).toContainText("test form appears");
     const authorization = await login.collect();
     const poll = async () => (await (await page.request.post("/api/v1/agent/poll", { headers: authorization })).json()).job;
     expect(await poll()).toBeNull();
