@@ -110,7 +110,7 @@ export default function HomePage() {
       <header className="cg-hero-header absolute inset-x-0 top-0 z-10 px-3 pt-3 text-white">
         <div className="cg-nav mx-auto flex w-full max-w-[1100px] items-center justify-between gap-2.5 rounded-full py-2 pl-3 pr-2">
           <span className="flex min-w-0 items-center gap-2.5">
-            <img src={`${import.meta.env.BASE_URL}logo-light.svg`} alt="" className="cg-logo h-10 w-10 shrink-0" />
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="cg-logo h-10 w-10 shrink-0" />
             <span className="font-display hidden text-[20px] font-bold min-[420px]:inline">CascadeGraph</span>
           </span>
           <AccountLink />
