@@ -259,6 +259,7 @@ async fn plan(options: &Options) -> Result<Plan> {
         &options.pass_env,
     );
 
+    project.ready().await?;
     let config = project.config(&file).await?;
     let problems = compose::problems(&config, &project.name, &project.directory);
     if !problems.is_empty() {

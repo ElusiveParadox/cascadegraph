@@ -2,7 +2,7 @@
 //! reduced environment, and with the generated configuration passed on stdin so
 //! that no copy of your settings is written to disk.
 
-use std::{path::Path, path::PathBuf, process::Stdio};
+use std::{path::Path, path::PathBuf, process::Stdio, time::Duration};
 
 use serde_json::Value;
 use tokio::{io::AsyncWriteExt, process::Command};
@@ -56,6 +56,21 @@ impl Project {
             .envs(self.environment.iter().map(|(k, v)| (k, v)))
             .kill_on_drop(true);
         command
+    }
+
+    /// Fails before anything is asked or a code is shown if Docker is not running.
+    pub async fn ready(&self) -> Result<()> {
+        let mut command = self.docker();
+        command
+            .args(["version", "--format", "{{.Server.Version}}"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        match tokio::time::timeout(Duration::from_secs(30), command.status()).await {
+            Ok(Ok(status)) if status.success() => Ok(()),
+            Ok(Err(error)) => Err(format!("could not run docker; is Docker Desktop installed? ({error})")),
+            _ => Err("Docker is not running. Start Docker Desktop, then run this again.".into()),
+        }
     }
 
     fn command(&self, file: &Path) -> Command {
