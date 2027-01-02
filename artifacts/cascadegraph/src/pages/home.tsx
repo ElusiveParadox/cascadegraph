@@ -1,6 +1,13 @@
+import { useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, ShieldCheck } from "lucide-react";
-import { Command } from "@/components/command";
+import { ArrowRight, Check, ChevronDown, ShieldCheck } from "lucide-react";
+import { DoNotRetry, SecretTracker, useSecrets } from "@/components/home/easter-eggs";
+import { burst, CountUp, Reveal, ScrollProgress, tilt } from "@/components/home/effects";
+import { HeroScene } from "@/components/home/hero-scene";
+import { InstallTerminal } from "@/components/home/install-terminal";
+import { LiquidLink } from "@/components/home/liquid-link";
+import { RetryPlayground } from "@/components/home/retry-playground";
+import "@/components/home/home.css";
 import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/lib/auth-context";
 import { LoginCommand } from "@/components/login-command";
@@ -48,58 +55,100 @@ function AccountLink() {
   const { available, signedIn } = useAuthState();
   if (!available || signedIn) {
     return (
-      <Button asChild variant="outline" size="sm">
-        <Link href={available ? "/workspace" : "/"} data-testid="link-home-open">Open the workbench <ArrowRight className="ml-1.5 h-4 w-4" /></Link>
-      </Button>
+      <LiquidLink href={available ? "/workspace" : "/"} testId="link-home-open">Open the workbench <ArrowRight className="h-4 w-4" aria-hidden /></LiquidLink>
     );
   }
-  return (
-    <Button asChild variant="ghost" size="sm">
-      <Link href="/sign-in" data-testid="link-home-sign-in">Sign in</Link>
-    </Button>
-  );
+  return <LiquidLink href="/sign-in" testId="link-home-sign-in">Sign in <ArrowRight className="h-4 w-4" aria-hidden /></LiquidLink>;
 }
 
 function Step({ number, title, children }: { number: number; title: string; children: React.ReactNode }) {
   return (
-    <li className="min-w-0 rounded-lg border border-card-border bg-card p-5">
+    <li className="min-w-0 rounded-lg border border-card-border bg-card p-5 transition-colors hover:border-primary/50">
       <h3 className="font-medium"><span className="num mr-2 text-primary">{number}</span>{title}</h3>
       <div className="mt-2 space-y-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
     </li>
   );
 }
 
+/** Ticks off the setup steps this visitor has copied. */
+function SetupProgress({ installed, loggedIn }: { installed: boolean; loggedIn: boolean }) {
+  const steps = [["Copy install", installed], ["Copy cg login", loggedIn]] as const;
+  const done = steps.filter(([, ok]) => ok).length;
+  return (
+    <div className="mx-auto mt-[min(1.5rem,3vh)] w-full max-w-[420px]">
+      <div className="h-2 overflow-hidden rounded-full bg-black/30" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={3} aria-valuenow={done}>
+        <div className="h-full rounded-full bg-[#FFD666] transition-all duration-700" style={{ width: `${Math.max(4, (done / 3) * 100)}%` }} />
+      </div>
+      <ol className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs font-semibold">
+        {steps.map(([label, ok], index) => (
+          <li key={label} className={`flex items-center gap-1 ${ok ? "text-[#FFD666]" : "text-white/80"}`}>
+            {ok ? <Check className="cg-pop h-3.5 w-3.5" aria-label="Done" /> : <span className="num">{index + 1}</span>}{label}
+          </li>
+        ))}
+        <li><a href="#home-how" className="text-white/80 underline underline-offset-2 hover:text-white"><span className="num">3</span> Enter your code</a></li>
+      </ol>
+    </div>
+  );
+}
+
 export default function HomePage() {
+  const { found, message, unlock } = useSecrets();
+  const [installed, setInstalled] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const taps = useRef(0);
+
+  const tapWordmark = (x: number, y: number) => {
+    taps.current += 1;
+    const step = taps.current % 5;
+    burst(x, y, step ? 3 ** (step - 1) : 90, step ? [] : ["1", "3", "9", "27"]);
+    if (!step) unlock("logo");
+  };
+
   return (
     <div className="min-h-[100dvh] bg-background" data-testid="page-home">
-      <header className="mx-auto flex w-full max-w-[1000px] items-center justify-between gap-2.5 px-5 py-5">
-        <span className="flex items-center gap-2.5">
-          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="h-7 w-7" />
-          <span className="font-display text-[16px]">CascadeGraph</span>
+      <ScrollProgress />
+      <header className="cg-hero-header absolute inset-x-0 top-0 z-10 mx-auto flex w-full max-w-[1100px] items-center justify-between gap-2.5 px-5 py-5 text-white">
+        <span className="flex min-w-0 items-center gap-2.5">
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className="h-9 w-9 shrink-0 transition-transform duration-500 hover:rotate-[360deg]" />
+          <span className="font-display hidden text-[20px] font-bold min-[420px]:inline">CascadeGraph</span>
         </span>
         <AccountLink />
       </header>
-      <main className="mx-auto w-full max-w-[1000px] space-y-14 px-5 pb-16">
-        <section className="grid-paper rise rounded-xl border border-card-border px-6 py-12 text-center sm:px-10">
-          <p className="font-editorial text-muted-foreground">Retry testing for backend and platform engineers</p>
-          <h1 className="font-display mx-auto mt-2 max-w-[640px] text-3xl leading-tight sm:text-4xl">See where your retries multiply, before production does.</h1>
-          <p className="mx-auto mt-4 max-w-[620px] leading-relaxed text-muted-foreground">
+      <main>
+        <section className="cg-hero flex min-h-[100dvh] flex-col items-center justify-center px-5 pb-16 pt-24 text-center">
+          <div className="cg-floor" aria-hidden />
+          <HeroScene />
+          <span className="cg-blob -left-24 -top-24 bg-[#ff7a59]" aria-hidden />
+          <span className="cg-blob -bottom-32 -right-20 bg-[#ff2d8a]" aria-hidden />
+          <svg className="cg-wave" viewBox="0 0 1200 70" preserveAspectRatio="none" aria-hidden>
+            <path fill="rgba(255,255,255,.14)" d="M0 35 Q150 0 300 35 T600 35 T900 35 T1200 35 V70 H0Z" />
+            <path fill="rgba(19,18,21,.22)" d="M0 48 Q150 70 300 48 T600 48 T900 48 T1200 48 V70 H0Z" />
+          </svg>
+          <button type="button" className="cg-wordmark" onClick={(event) => tapWordmark(event.clientX, event.clientY)}>CascadeGraph</button>
+          <p className="font-editorial mt-[min(0.75rem,1.5vh)] text-white/85">Retry testing for backend and platform engineers</p>
+          <h1 className="font-display mx-auto mt-2 max-w-[640px] text-2xl leading-tight sm:text-4xl">See where your retries multiply, before production does.</h1>
+          <p className="mx-auto mt-4 max-w-[620px] leading-relaxed text-white/90">
             Stress your services, make one fail, and count the retries that really happen. Testing runs on your own machine, which keeps your project secure: it is not shared with anyone.
           </p>
-          <h2 className="mt-8 text-[11px] font-semibold uppercase tracking-[0.16em] text-primary">Install with Homebrew</h2>
-          <div className="mx-auto mt-3 max-w-[640px]"><Command text={INSTALL} testId="text-install-command" large /></div>
-          <p className="mt-3 text-xs text-muted-foreground">For macOS with Docker Desktop. No account is needed to install.</p>
+          <h2 className="mt-[min(2rem,3.5vh)] text-[11px] font-bold uppercase tracking-[0.16em] text-[#FFD666]">Install with Homebrew</h2>
+          <div className="mx-auto mt-3 w-full max-w-[640px]"><InstallTerminal text={INSTALL} onCopy={() => setInstalled(true)} /></div>
+          <SetupProgress installed={installed} loggedIn={loggedIn} />
+          <p className="mt-3 text-xs text-white/80">For macOS with Docker Desktop. No account is needed to install.</p>
+          <a href="#home-how" className="cg-scroll-cue" aria-label="Scroll to how it works"><ChevronDown className="h-6 w-6" aria-hidden /></a>
         </section>
 
+        <div className="mx-auto w-full max-w-[1000px] space-y-14 px-5 pb-16 pt-14">
+
+        <Reveal>
         <section aria-labelledby="home-how">
-          <h2 id="home-how" className="font-display text-xl">How it works</h2>
+          <h2 id="home-how" className="font-display scroll-mt-6 text-2xl font-bold">How it works</h2>
           <ol className="mt-5 grid gap-4">
             <Step number={1} title="Install the tool">
               <p>Copy the Homebrew command above and run it in your terminal.</p>
             </Step>
             <Step number={2} title="Log in from your project folder">
               <p>Run this in your project folder. The tool asks before it starts anything, then shows a 12-character code.</p>
-              <LoginCommand testId="text-login-command" />
+              <LoginCommand testId="text-login-command" onCopy={() => setLoggedIn(true)} />
             </Step>
             <Step number={3} title="Sign in and enter the code">
               <p>This connects your computer to your account. Then start tests from the browser and read the results there.</p>
@@ -109,26 +158,32 @@ export default function HomePage() {
             </Step>
           </ol>
         </section>
+        </Reveal>
 
+        <Reveal>
         <section aria-labelledby="home-secure" className="rounded-lg border border-primary/40 bg-primary/5 p-6">
           <h2 id="home-secure" className="font-display flex items-center gap-2 text-xl"><ShieldCheck className="h-5 w-5 text-primary" aria-hidden />Your project stays on your machine</h2>
           <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground">
             {PRIVACY.map((item) => <li key={item}>{item}</li>)}
           </ul>
         </section>
+        </Reveal>
 
+        <Reveal>
         <section aria-labelledby="home-provides">
           <h2 id="home-provides" className="font-display text-xl">What you get</h2>
           <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             {FEATURES.map(([title, body]) => (
-              <li key={title} className="rounded-lg border border-card-border bg-card p-5">
+              <li key={title} {...tilt} className="cg-card rounded-lg border border-card-border bg-card p-5">
                 <h3 className="font-medium">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{body}</p>
               </li>
             ))}
           </ul>
         </section>
+        </Reveal>
 
+        <Reveal>
         <section aria-labelledby="home-why">
           <h2 id="home-why" className="font-display text-xl">Why it matters</h2>
           <p className="mt-2 max-w-[620px] text-muted-foreground">
@@ -136,15 +191,17 @@ export default function HomePage() {
           </p>
           <ol className="mt-5 grid gap-3 sm:grid-cols-4">
             {LAYERS.map(([count, label], index) => (
-              <li key={count} className={`rounded-lg border px-4 py-4 ${index === LAYERS.length - 1 ? "border-primary/50 bg-primary/5" : "border-card-border bg-card"}`}>
-                <span className="num block text-3xl font-semibold">{count}</span>
+              <li key={count} {...tilt} className={`cg-card rounded-lg border px-4 py-4 ${index === LAYERS.length - 1 ? "border-primary/50 bg-primary/5" : "border-card-border bg-card"}`}>
+                <span className="num block text-3xl font-semibold"><CountUp to={Number(count)} /></span>
                 <span className="mt-1 block text-sm text-muted-foreground">{label}</span>
               </li>
             ))}
           </ol>
+          <RetryPlayground />
         </section>
+        </Reveal>
 
-        <div className="grid gap-10 sm:grid-cols-2">
+        <Reveal className="grid gap-10 sm:grid-cols-2">
           <section aria-labelledby="home-reads">
             <h2 id="home-reads" className="font-display text-xl">What source analysis reads</h2>
             <ul className="mt-4 list-disc space-y-2 pl-5 text-sm text-muted-foreground">
@@ -157,8 +214,11 @@ export default function HomePage() {
               {LIMITS.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </section>
+        </Reveal>
+        <DoNotRetry onTrip={() => unlock("breaker")} />
         </div>
       </main>
+      <SecretTracker found={found} message={message} />
     </div>
   );
 }
