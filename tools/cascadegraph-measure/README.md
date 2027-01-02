@@ -25,6 +25,7 @@ Installing adds the `cg` command. `cg help` lists everything it can do.
 | `cg --path /checkout/1` | Count retries here, without sending anything |
 | `cg help` | Show all commands and options |
 | `cg version` | Show the version |
+| `cg uninstall` | Disconnect, and remove `cg` and everything it saved |
 
 ## Use with CascadeGraph
 
@@ -52,7 +53,8 @@ from the page.
 
 Up to 6 hours. Ctrl+C stops the tool, and `cg login` in the same folder resumes the
 connection without a code (`cg login --new` shows a new code instead).
-**Only the website can disconnect it**: **Measure** → **Disconnect computer**.
+Disconnect it on the website (**Measure** → **Disconnect computer**) or with
+`cg uninstall`.
 
 The code itself is never saved: it works once. What is saved is the connection's
 token, a random value that means nothing by itself and that the server can revoke
@@ -66,6 +68,17 @@ the Keychain item again.
 |---|---|
 | Stress test | Up to 1000 requests, 50 at a time, optionally with one service answering 503 or delayed. Reports throughput, latency percentiles, status codes and calls per request. |
 | Retry check | Up to 20 requests with every service healthy, then with each called service failing, optionally also with one delayed. |
+
+## Remove it
+
+```sh
+cg uninstall
+```
+
+After asking, it disconnects every saved connection, deletes the Keychain item and
+the analyzer's Docker image, then runs `brew uninstall` and `brew untap`. Your
+projects are not touched. `brew uninstall` on its own only removes the program:
+Homebrew gives a formula no way to run anything at that point.
 
 ## Use without CascadeGraph
 

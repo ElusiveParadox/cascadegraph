@@ -30,7 +30,8 @@ Base `/api`:
   secret; POST `/v1/agent/login/status` (`Bearer <code>.<secret>`) returns the token
   once the code has been entered; POST `/v1/agent/analysis`, `/v1/agent/poll`,
   `/v1/agent/results` and `/v1/agent/session` use that token. The tool saves it and
-  calls `/v1/agent/session` to resume; only the owner's browser can disconnect.
+  calls `/v1/agent/session` to resume. The owner's browser can disconnect, and so can
+  the tool, with `/v1/agent/disconnect`, when it is uninstalled.
 - `/v1/agent/analysis` takes the analysis the tool made locally (at most 512 KiB, no
   source excerpts). It fills a computer's record so that the graph, simulation,
   security and report endpoints work for it. It never replaces an uploaded analysis.

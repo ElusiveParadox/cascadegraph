@@ -25,6 +25,8 @@ class CascadegraphMeasure < Formula
     <<~EOS
       Needs Docker Desktop, running. In your project folder, run "cg login".
       "cg help" lists every command.
+      To remove it, run "cg uninstall": "brew uninstall" alone leaves your saved
+      connection and Docker image.
     EOS
   end
 

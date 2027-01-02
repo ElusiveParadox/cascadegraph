@@ -66,9 +66,24 @@ pub fn save(saved: &Saved) -> Result<()> {
     keychain::write(&serde_json::to_vec(saved).map_err(|e| e.to_string())?)
 }
 
+/// Removes a connection from what is stored now, and stores nothing if it is all gone,
+/// so a tool still running cannot bring back what `cg uninstall` removed.
+pub fn forget(directory: &str) -> Result<()> {
+    if keychain::read()?.is_some() {
+        let mut saved = load()?;
+        saved.forget(directory);
+        save(&saved)?;
+    }
+    Ok(())
+}
+
+pub fn delete() -> Result<()> {
+    keychain::delete()
+}
+
 #[cfg(target_os = "macos")]
 mod keychain {
-    use security_framework::passwords::{get_generic_password, set_generic_password};
+    use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
 
     use crate::Result;
 
@@ -87,6 +102,13 @@ mod keychain {
     pub fn write(bytes: &[u8]) -> Result<()> {
         set_generic_password(SERVICE, ACCOUNT, bytes).map_err(|e| format!("the Keychain refused: {e}"))
     }
+
+    pub fn delete() -> Result<()> {
+        match delete_generic_password(SERVICE, ACCOUNT) {
+            Err(error) if error.code() != NOT_FOUND => Err(format!("the Keychain refused: {error}")),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Only macOS is supported; elsewhere the tool builds but remembers nothing.
@@ -100,6 +122,10 @@ mod keychain {
 
     pub fn write(_: &[u8]) -> Result<()> {
         Err("saving needs the macOS Keychain".into())
+    }
+
+    pub fn delete() -> Result<()> {
+        Ok(())
     }
 }
 

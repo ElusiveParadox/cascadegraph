@@ -633,6 +633,13 @@ async def submit_report(data: ProjectReport, request: Request):
     return {"status": "received"}
 
 
+@app.post(AGENT_PREFIX + "disconnect", status_code=204, operation_id="endAgent")
+async def end_agent(request: Request):
+    aid, digest = bearer(request)
+    if not await change_analysis(request, aid, measurement.disconnect, digest):
+        raise refused()
+
+
 @app.post(AGENT_PREFIX + "results", status_code=201, operation_id="submitResult")
 async def submit_result(data: JobResult, request: Request):
     aid, digest = bearer(request)

@@ -11,7 +11,7 @@ export function LoginCommand({ testId }: { testId: string }) {
       </p>
       <Command text={window.location.origin} testId="text-site-address" />
       <p className="text-sm text-muted-foreground">
-        Run <span className="num">cg help</span> to see every command. A connection is disconnected from this website only.
+        Run <span className="num">cg help</span> to see every command. Disconnect on this website, or remove the tool with <span className="num">cg uninstall</span>.
       </p>
     </div>
   );

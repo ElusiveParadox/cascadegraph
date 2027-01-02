@@ -52,7 +52,7 @@ export function ConnectForm({ analysisId, onConnected }: { analysisId?: string; 
         </div>
       </form>
       <p className="text-xs text-muted-foreground">
-        Only enter a code that your own terminal is showing. Each character shows as * and cannot be shown again; codes never use 0, O, 1 or I. A code works once and expires after 10 minutes. The connection then lasts up to 6 hours, and only this website can disconnect it sooner, on the Measure tab.
+        Only enter a code that your own terminal is showing. Each character shows as * and cannot be shown again; codes never use 0, O, 1 or I. A code works once and expires after 10 minutes. The connection then lasts up to 6 hours, and you can disconnect it sooner on the Measure tab.
       </p>
       {insecure && <ErrorPanel error={new Error("Open this site over HTTPS to enter a code.")} title="Could not connect" />}
       {connect.isError && <ErrorPanel error={connect.error} title="Could not connect" />}
