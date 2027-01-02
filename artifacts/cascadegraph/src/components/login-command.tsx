@@ -1,0 +1,18 @@
+import { Command } from "@/components/command";
+import { LOGIN } from "@/lib/tool";
+
+/** The one command that connects a computer, and what it asks the first time. */
+export function LoginCommand({ testId }: { testId: string }) {
+  return (
+    <div className="space-y-2">
+      <Command text={LOGIN} testId={testId} />
+      <p className="text-sm text-muted-foreground">
+        The first time, it asks for a GET path that reaches your other services, such as <span className="num">/checkout/1</span>. If it also asks for a site address, use this one:
+      </p>
+      <Command text={window.location.origin} testId="text-site-address" />
+      <p className="text-sm text-muted-foreground">
+        Run <span className="num">cg help</span> to see every command. A connection is disconnected from this website only.
+      </p>
+    </div>
+  );
+}

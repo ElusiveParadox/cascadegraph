@@ -71,6 +71,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "reqwest",
+ "security-framework",
  "serde",
  "serde_json",
  "tokio",

@@ -1712,15 +1712,13 @@ export const DisconnectAgentResponse = zod.void()
 /**
  * @summary Connect the computer that is showing a login code
  */
-export const connectComputerBodyCodeMin = 12;
-export const connectComputerBodyCodeMax = 40;
-
+export const connectComputerBodyCodeSha256RegExp = new RegExp('^[0-9a-f]{64}$');
 export const connectComputerBodyAnalysisIdMax = 64;
 
 
 
 export const ConnectComputerBody = zod.object({
-  "code": zod.string().min(connectComputerBodyCodeMin).max(connectComputerBodyCodeMax),
+  "code_sha256": zod.string().regex(connectComputerBodyCodeSha256RegExp).describe('SHA-256 of the login code in capitals'),
   "analysis_id": zod.string().max(connectComputerBodyAnalysisIdMax).nullish()
 })
 
@@ -1758,7 +1756,8 @@ export const StartLoginResponse = zod.object({
  */
 export const GetLoginStatusResponse = zod.object({
   "token": zod.string().nullable(),
-  "expires_at": zod.string().nullable()
+  "expires_at": zod.string().nullable(),
+  "expires_in": zod.int().nullable().describe('Seconds the connection has left')
 })
 
 
@@ -1966,10 +1965,12 @@ export const SubmitResultResponse = zod.void()
 
 
 /**
- * Sent as Authorization: Bearer <token>.
- * @summary The tool ends its own connection
+ * Sent as Authorization: Bearer <token>. Drops any unfinished test.
+ * @summary The tool starts again with a saved connection
  */
-export const EndAgentResponse = zod.void()
+export const ResumeAgentResponse = zod.object({
+  "expires_in": zod.int().describe('Seconds the connection has left')
+})
 
 
 export const GetSimulationParams = zod.object({

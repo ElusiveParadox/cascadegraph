@@ -17,11 +17,47 @@ async function toolLogin(page: Page, hello: Hello) {
   return { code, collect };
 }
 
-// Typed by hand, so lower case and grouped in fours.
+// Typed by hand, one box after another, in lower case.
 async function enterCode(page: Page, code: string) {
-  await page.getByTestId("input-login-code").fill(code.toLowerCase().match(/.{4}/g)!.join("-"));
+  await page.getByTestId("input-login-code-0").click();
+  await page.keyboard.type(code.toLowerCase());
   await page.getByTestId("button-connect").click();
 }
+
+const boxValues = (page: Page) => page.getByTestId("input-login-code").locator("input")
+  .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+
+test("a typed or pasted code cannot be read back from the page or the request", async ({ page }) => {
+  await page.goto("/connect");
+  const code = "QWERTYUPASDF";
+  await page.getByTestId("input-login-code-0").click();
+  await page.keyboard.type(code.toLowerCase());
+  expect(await boxValues(page)).toEqual(Array(12).fill("*"));
+  const html = await page.content();
+  expect(html).not.toMatch(new RegExp(code, "i"));
+  expect(html).not.toMatch(/value="[^*"]"/);
+
+  // Backspace empties the last box, and codes never contain O, so it is not taken.
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("o");
+  await expect(page.getByTestId("button-connect")).toBeDisabled();
+  await page.getByTestId("button-clear-code").click();
+  expect(await boxValues(page)).toEqual(Array(12).fill(""));
+
+  await page.getByTestId("input-login-code-5").evaluate((box) => {
+    const data = new DataTransfer();
+    data.setData("text", "qwer-tyup asdf");
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  expect(await boxValues(page)).toEqual(Array(12).fill("*"));
+
+  const sent = page.waitForRequest("**/api/v1/connections");
+  await page.getByTestId("button-connect").click();
+  const body = (await sent).postData()!;
+  expect(body).not.toMatch(new RegExp(code, "i"));
+  expect(JSON.parse(body).code_sha256).toMatch(/^[0-9a-f]{64}$/);
+  expect(await fits(page)).toBe(true);
+});
 
 async function openMeasureTab(page: Page) {
   const toggle = page.getByTestId("button-mobile-nav");
@@ -43,11 +79,8 @@ test("a connected tool runs the stress test started on the Measure tab", async (
     await expect(page.getByText("No results yet")).toBeVisible();
     await expect(page.getByTestId("text-install-command")).toContainText("brew install");
 
-    // Nothing that could break out of the quoted argument produces a command.
-    await page.getByTestId("input-measure-path").fill("/x';rm");
-    await expect(page.getByTestId("text-measure-command")).toHaveCount(0);
-    await page.getByTestId("input-measure-path").fill("/checkout/1");
-    await expect(page.getByTestId("text-measure-command")).toContainText("cascadegraph-measure login --server http://127.0.0.1:18081 --path '/checkout/1'");
+    await expect(page.getByTestId("text-measure-command")).toHaveText("cg login");
+    await expect(page.getByTestId("text-site-address")).toHaveText("http://127.0.0.1:18081");
     await expect(page.getByTestId("button-connect")).toBeDisabled();
 
     const { edges } = (await (await page.request.get(`/api/v1/analyses/${id}`)).json()) as { edges: Edge[] };
@@ -91,7 +124,7 @@ test("a connected tool runs the stress test started on the Measure tab", async (
     expect(await fits(page)).toBe(true);
 
     await page.getByTestId("button-disconnect").click();
-    await expect(page.getByTestId("input-measure-path")).toBeVisible();
+    await expect(page.getByTestId("text-measure-command")).toBeVisible();
     expect((await page.request.post("/api/v1/agent/poll", { headers: authorization })).status()).toBe(401);
   } finally {
     await page.request.delete(`/api/v1/analyses/${id}`);

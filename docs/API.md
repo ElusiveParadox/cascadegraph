@@ -20,15 +20,17 @@ Base `/api`:
 - POST `/v1/analyses/{id}/edges/{edgeId}/confirm` with reviewer note.
 - POST `/v1/analyses/{id}/simulations` with bounded scenario.
 - GET `/v1/simulations/{id}`, `/v1/analyses/{id}/report`, `/v1/validation`.
-- Connecting a computer: POST `/v1/connections` JSON `{code, analysis_id}` with the
-  12-character code the local tool shows. Without `analysis_id` the server creates,
+- Connecting a computer: POST `/v1/connections` JSON `{code_sha256, analysis_id}` with
+  the SHA-256 (lower-case hex) of the 12-character code, in capitals, that the local
+  tool shows. A connection lasts 6 hours, or until its analysis expires. Without `analysis_id` the server creates,
   or reuses, a record named for the computer. A wrong, used or expired code is 422.
 - Measuring, by the analysis owner: POST `/v1/analyses/{id}/test-runs`,
   DELETE `/v1/analyses/{id}/agent`.
 - By the local tool, without a cookie: POST `/v1/agent/login` returns a code and a
   secret; POST `/v1/agent/login/status` (`Bearer <code>.<secret>`) returns the token
   once the code has been entered; POST `/v1/agent/analysis`, `/v1/agent/poll`,
-  `/v1/agent/results` and `/v1/agent/disconnect` use that token.
+  `/v1/agent/results` and `/v1/agent/session` use that token. The tool saves it and
+  calls `/v1/agent/session` to resume; only the owner's browser can disconnect.
 - `/v1/agent/analysis` takes the analysis the tool made locally (at most 512 KiB, no
   source excerpts). It fills a computer's record so that the graph, simulation,
   security and report endpoints work for it. It never replaces an uploaded analysis.

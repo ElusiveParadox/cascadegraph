@@ -10,23 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Command } from "@/components/command";
 import { ConnectForm } from "@/components/connect-form";
+import { LoginCommand } from "@/components/login-command";
 import { WithAnalysis } from "@/components/analysis-loader";
 import { EmptyState, ErrorPanel, PageHeader, Panel, Tag } from "@/components/common";
-import { INSTALL, loginCommand } from "@/lib/tool";
+import { INSTALL } from "@/lib/tool";
 import { fmtDate, fmtNum } from "@/lib/workspace";
 
-// No quotes or shell syntax can pass, so single-quoting the value is enough.
-const REQUEST_PATH = /^\/[A-Za-z0-9._~/?=&%-]{0,200}$/;
-const SERVICE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
 // The tool asks for work every few seconds; the server saves the time at most every 10.
 const SILENT_MS = 45_000;
-
-/** The one service that calls others and is never called, if the graph has exactly one. */
-function entryService(a: Analysis): string | null {
-  const targets = new Set(a.edges.map((e) => e.target));
-  const roots = [...new Set(a.edges.map((e) => e.source))].filter((s) => !targets.has(s));
-  return roots.length === 1 && SERVICE_NAME.test(roots[0]) ? roots[0] : null;
-}
 
 type Link = "none" | "starting" | "ready" | "running" | "silent";
 
@@ -234,11 +225,10 @@ const STATUS: Record<Exclude<Link, "none">, string> = {
   starting: "Connected. Your computer is building and starting the services.",
   ready: "Connected and ready for tests.",
   running: "Running a test.",
-  silent: "Your computer stopped responding. Check the terminal, or disconnect and run the login command again.",
+  silent: "The tool is not running on your computer. Run cg login in your project folder to resume, or disconnect.",
 };
 
 function MeasureView({ analysis }: { analysis: Analysis }) {
-  const [path, setPath] = useState("");
   const [now, setNow] = useState(Date.now);
   const cache = useQueryClient();
   const refresh = () => cache.invalidateQueries({ queryKey: getGetAnalysisQueryKey(analysis.id) });
@@ -256,8 +246,6 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
     return () => clearInterval(timer);
   }, []);
 
-  const valid = REQUEST_PATH.test(path);
-  const entry = entryService(analysis);
   return (
     <>
       <PageHeader kicker="measure" title="Test your running services">
@@ -274,20 +262,12 @@ function MeasureView({ analysis }: { analysis: Analysis }) {
             <p className="text-xs text-muted-foreground">
               Requests go to <span className="num">{agent.entry_service}</span> · tool {agent.tool_version} · connection ends {fmtDate(agent.expires_at)}
             </p>
-            <Button size="sm" variant="outline" onClick={() => disconnect.mutate({ analysisId: analysis.id })} disabled={disconnect.isPending} data-testid="button-disconnect">Disconnect</Button>
+            <Button size="sm" variant="outline" onClick={() => disconnect.mutate({ analysisId: analysis.id })} disabled={disconnect.isPending} data-testid="button-disconnect">Disconnect computer</Button>
           </div>
         ) : (
           <div className="space-y-4">
-            <Field label="Request path to test (a GET that reaches your other services)">
-              <Input value={path} onChange={(e) => setPath(e.target.value.trim())} placeholder="/checkout/1" aria-invalid={path !== "" && !valid} data-testid="input-measure-path" />
-            </Field>
-            {path !== "" && !valid && <p className="text-xs tone-warn-text" role="alert">Start with / and use only letters, digits and . _ ~ / ? = &amp; % -</p>}
-            {valid && (
-              <div className="space-y-2">
-                <p className="text-sm">Run this in your project folder, with Docker Desktop running:</p>
-                <Command text={loginCommand(path, entry)} testId="text-measure-command" />
-              </div>
-            )}
+            <p className="text-sm">Run this in your project folder, with Docker Desktop running:</p>
+            <LoginCommand testId="text-measure-command" />
             <ConnectForm analysisId={analysis.id} />
           </div>
         )}

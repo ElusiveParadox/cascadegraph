@@ -10,6 +10,7 @@ import time
 import uuid
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager, suppress
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -66,7 +67,7 @@ AGENT_POLL_PATH = AGENT_PREFIX + "poll"
 LOGIN_STATUS_PATH = AGENT_PREFIX + "login/status"
 AGENT_REPORT_PATH = AGENT_PREFIX + "analysis"
 MAX_REPORT = 512 * 1024
-AGENT_MINUTES = 60
+AGENT_MINUTES = 6 * 60
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 LIMITATIONS = [
     "Supports bounded Python Tenacity/urllib3, Istio VirtualService and Compose syntax only.",
@@ -556,7 +557,9 @@ async def login_status(request: Request):
     if not login or not secrets.compare_digest(login.secret_sha256, digest):
         raise refused()
     # Repeated until the code expires, so a lost reply does not strand the tool.
-    return login.connection or {"token": None, "expires_at": None}
+    if not login.connection:
+        return {"token": None, "expires_at": None, "expires_in": None}
+    return {**login.connection, "expires_in": measurement.seconds_left(login.connection["expires_at"])}
 
 
 async def computer_analysis(request, hello: AgentHello) -> Analysis:
@@ -578,7 +581,7 @@ async def computer_analysis(request, hello: AgentHello) -> Analysis:
 
 @app.post("/api/v1/connections", status_code=201, operation_id="connectComputer")
 async def connect_computer(data: ConnectRequest, request: Request):
-    login = logins.claim(pairing.normalize(data.code))
+    login = logins.claim(data.code_sha256)
     if not login:
         raise InputError("That code is wrong, already used or expired. Run the login command again")
     connected = False
@@ -591,7 +594,8 @@ async def connect_computer(data: ConnectRequest, request: Request):
         # A wrong project is refused without using up the code.
         measurement.check_services(analysis, [hello.entry_service, *hello.targets, *hello.callers])
         secret = secrets.token_urlsafe(32)
-        expires = measurement.expiry(AGENT_MINUTES)
+        # Never outlasts the record it is stored in.
+        expires = min(measurement.expiry(AGENT_MINUTES), analysis.expires_at, key=datetime.fromisoformat)
         agent = Agent(sha256=digest_of(secret), expires_at=expires, **hello.model_dump(exclude={"callers"}))
         if not await change_analysis(request, analysis.id, measurement.connect, agent.model_dump()):
             raise HTTPException(404, detail="Analysis not found or expired")
@@ -601,6 +605,15 @@ async def connect_computer(data: ConnectRequest, request: Request):
             login.claimed = False
     login.connection = {"token": f"{analysis.id}.{secret}", "expires_at": expires}
     return {"analysis_id": analysis.id}
+
+
+@app.post(AGENT_PREFIX + "session", operation_id="resumeAgent")
+async def resume_agent(request: Request):
+    aid, digest = bearer(request)
+    reply = await change_analysis(request, aid, measurement.resume, digest)
+    if not reply:
+        raise refused()
+    return reply
 
 
 @app.post(AGENT_POLL_PATH, operation_id="pollAgent")
@@ -641,13 +654,6 @@ async def submit_result(data: JobResult, request: Request):
     if not await change_analysis(request, aid, measurement.finish, digest, data.job_id, measured, stress, data.error):
         raise refused()
     return {"status": "received"}
-
-
-@app.post(AGENT_PREFIX + "disconnect", status_code=204, operation_id="endAgent")
-async def disconnect_from_tool(request: Request):
-    aid, digest = bearer(request)
-    if not await change_analysis(request, aid, measurement.disconnect, digest):
-        raise refused()
 
 
 def validation_status():

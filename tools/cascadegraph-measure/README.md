@@ -17,24 +17,50 @@ brew install elusiveparadox/tap/cascadegraph-measure
 Nothing is added to your project. Maintainers publish new versions as described
 in [packaging/homebrew](../../packaging/homebrew/README.md).
 
+Installing adds the `cg` command. `cg help` lists everything it can do.
+
+| Command | What it does |
+|---|---|
+| `cg login` | Connect to CascadeGraph and run the tests started there |
+| `cg --path /checkout/1` | Count retries here, without sending anything |
+| `cg help` | Show all commands and options |
+| `cg version` | Show the version |
+
 ## Use with CascadeGraph
 
-In your project folder, run this with the address of your CascadeGraph site and a
-`GET` path that reaches your other services:
+In your project folder:
 
 ```sh
-cascadegraph-measure login --server https://… --path /checkout/1
+cg login
 ```
 
-The tool asks before starting anything, then shows a 12-character code. Sign in on
-the site, choose **Connect computer** and enter the code within 10 minutes. No
-source upload is needed: after you connect, the service graph, simulation, security
-and report pages are filled from what the tool read on your computer. To compare the counts with a prediction, open an analysis,
-choose **Measure** and enter the code there instead.
+The first time, it asks for a `GET` path that reaches your other services, and
+remembers it. The site's address is built in from `SITE_URL` (the repository's `.env`
+for a local build, the `SITE_URL` Actions variable for a release); a copy built
+without one asks for it. `--server` and `--path` change them. It asks
+before starting anything, then shows a 12-character code. Sign in on the site,
+choose **Connect computer** and enter the code within 10 minutes. No source upload
+is needed: after you connect, the service graph, simulation, security and report
+pages are filled from what the tool read on your computer. To compare the counts
+with a prediction, open an analysis, choose **Measure** and enter the code there
+instead.
 
 Only enter a code that your own terminal is showing. Once connected, start tests
-from the page. The connection ends when you press Ctrl+C, choose **Disconnect**, after 15
-minutes without a test, or after an hour.
+from the page.
+
+### How long a connection lasts
+
+Up to 6 hours. Ctrl+C stops the tool, and `cg login` in the same folder resumes the
+connection without a code (`cg login --new` shows a new code instead).
+**Only the website can disconnect it**: **Measure** → **Disconnect computer**.
+
+The code itself is never saved: it works once. What is saved is the connection's
+token, a random value that means nothing by itself and that the server can revoke
+at once. It is kept in your macOS Keychain, never in a file, and deleted when the
+6 hours are over or the connection is disconnected. If the tool is not running at
+that moment, the token has already stopped working, and the next `cg login`
+deletes it. After an update of the tool, macOS may ask you to allow it to read
+the Keychain item again.
 
 | Test | What it does |
 |---|---|
@@ -44,11 +70,11 @@ minutes without a test, or after an hour.
 ## Use without CascadeGraph
 
 ```sh
-cascadegraph-measure --path /checkout/1
+cg --path /checkout/1
 ```
 
 Runs the retry check and prints the counts. Nothing is sent.
-`cascadegraph-measure --help` lists the other options.
+`cg help` lists the other options.
 
 ## What it does
 

@@ -8,10 +8,10 @@
 
 export interface ConnectRequest {
   /**
-     * @minLength 12
-     * @maxLength 40
+     * SHA-256 of the login code in capitals
+     * @pattern ^[0-9a-f]{64}$
      */
-  code: string;
+  code_sha256: string;
   /**
      * @maxLength 64
      * @nullable

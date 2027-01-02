@@ -42,6 +42,12 @@ struct Started {
 #[derive(Deserialize)]
 struct Connected {
     token: Option<String>,
+    expires_in: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct Resumed {
+    expires_in: u64,
 }
 
 #[derive(Deserialize)]
@@ -112,8 +118,7 @@ impl Session {
             .map_err(|e| format!("cannot reach the server: {}", e.without_url()))
     }
 
-    /// Asks for a code. Only service names and the tool's version are sent.
-    pub async fn login(server: &Url, hello: &Hello<'_>) -> Result<Login> {
+    fn new(server: &Url) -> Result<Session> {
         let client = reqwest::Client::builder()
             .https_only(server.scheme() == "https")
             .redirect(reqwest::redirect::Policy::none())
@@ -122,11 +127,35 @@ impl Session {
             .timeout(Duration::from_secs(90))
             .build()
             .map_err(|e| format!("could not set up HTTPS: {e}"))?;
-        let session = Session {
+        Ok(Session {
             client,
             server: server.clone(),
             token: String::new(),
-        };
+        })
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    /// A saved connection and the seconds it has left, or `None` once it has ended.
+    pub async fn resume(server: &Url, token: &str) -> Result<Option<(Session, u64)>> {
+        let mut session = Session::new(server)?;
+        session.token = token.into();
+        let reply = session.post("api/v1/agent/session", &session.token, None).await?;
+        match reply.status() {
+            StatusCode::UNAUTHORIZED => Ok(None),
+            status if status.is_success() => {
+                let left = parsed::<Resumed>(reply).await?.expires_in;
+                Ok(Some((session, left)))
+            }
+            _ => Err(refusal(reply).await),
+        }
+    }
+
+    /// Asks for a code. Only service names and the tool's version are sent.
+    pub async fn login(server: &Url, hello: &Hello<'_>) -> Result<Login> {
+        let session = Session::new(server)?;
         let json = serde_json::to_vec(hello).map_err(|e| e.to_string())?;
         let reply = session.post("api/v1/agent/login", "", Some(json)).await?;
         if !reply.status().is_success() {
@@ -183,17 +212,11 @@ impl Session {
         }
         Err(last)
     }
-
-    pub async fn disconnect(&self) {
-        // Best effort: the server also forgets a silent tool.
-        let request = self.post("api/v1/agent/disconnect", &self.token, None);
-        let _ = tokio::time::timeout(Duration::from_secs(5), request).await;
-    }
 }
 
 impl Login {
-    /// Waits for the code to be entered, then keeps the connection token in memory only.
-    pub async fn wait(self, every: Duration, patience: u32) -> Result<Session> {
+    /// Waits for the code to be entered. Returns the connection and the seconds it lasts.
+    pub async fn wait(self, every: Duration, patience: u32) -> Result<(Session, u64)> {
         let Login {
             secret, mut session, ..
         } = self;
@@ -202,14 +225,17 @@ impl Login {
             tokio::time::sleep(every).await;
             let error = match session.post("api/v1/agent/login/status", &secret, None).await {
                 Ok(reply) if reply.status() == StatusCode::UNAUTHORIZED => {
-                    return Err("the code expired before it was entered; run login again".into());
+                    return Err("the code expired before it was entered; run cg login again".into());
                 }
                 Ok(reply) if reply.status().is_success() => match parsed::<Connected>(reply).await {
-                    Ok(Connected { token: Some(token) }) => {
+                    Ok(Connected {
+                        token: Some(token),
+                        expires_in,
+                    }) => {
                         session.token = token;
-                        return Ok(session);
+                        return Ok((session, expires_in.unwrap_or(u64::MAX)));
                     }
-                    Ok(Connected { token: None }) => {
+                    Ok(Connected { token: None, .. }) => {
                         failures = 0;
                         continue;
                     }

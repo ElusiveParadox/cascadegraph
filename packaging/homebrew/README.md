@@ -37,7 +37,8 @@ git clone https://github.com/ElusiveParadox/homebrew-tap
 
    ```sh
    brew install elusiveparadox/tap/cascadegraph-measure
-   cascadegraph-measure --version
+   cg version
+   cg help
    ```
 
 The web page shows the `brew install` line as soon as it is deployed, and the

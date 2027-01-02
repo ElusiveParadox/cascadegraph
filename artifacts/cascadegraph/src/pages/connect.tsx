@@ -1,8 +1,9 @@
 import { useLocation } from "wouter";
 import { Command } from "@/components/command";
 import { ConnectForm } from "@/components/connect-form";
+import { LoginCommand } from "@/components/login-command";
 import { PageHeader, Panel } from "@/components/common";
-import { INSTALL, loginCommand } from "@/lib/tool";
+import { INSTALL } from "@/lib/tool";
 import { writeSelection } from "@/lib/workspace";
 
 export default function ConnectPage() {
@@ -23,10 +24,8 @@ export default function ConnectPage() {
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">Install the tool once (macOS with Homebrew and Docker Desktop):</p>
           <Command text={INSTALL} testId="text-install-command" />
-          <p className="text-sm text-muted-foreground">
-            Then run this in your project folder. Replace <span className="num">/checkout/1</span> with a GET path that reaches your other services.
-          </p>
-          <Command text={loginCommand("/checkout/1")} testId="text-login-command" />
+          <p className="text-sm text-muted-foreground">Then run this in your project folder:</p>
+          <LoginCommand testId="text-login-command" />
         </div>
       </Panel>
     </>
