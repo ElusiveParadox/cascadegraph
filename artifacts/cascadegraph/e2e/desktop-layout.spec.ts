@@ -139,7 +139,6 @@ for (const size of sizes) {
         const brand = overlay.getByTestId("link-brand");
         const home = overlay.getByTestId("link-nav-home");
         const connect = overlay.getByTestId("link-nav-connect");
-        const validation = overlay.getByTestId("link-nav-validation");
         const help = overlay.getByTestId("link-nav-help");
         const settings = overlay.getByTestId("link-nav-settings");
         const theme = overlay.getByTestId("button-theme");
@@ -149,8 +148,6 @@ for (const size of sizes) {
         await page.keyboard.press("Tab");
         await expectKeyboardFocus(connect);
         await page.keyboard.press("Tab"); // Disabled analysis links are not stops.
-        await expectKeyboardFocus(validation);
-        await page.keyboard.press("Tab");
         await expectKeyboardFocus(help);
         await page.keyboard.press("Tab"); // Account footer is part of the loop.
         await expectKeyboardFocus(theme);

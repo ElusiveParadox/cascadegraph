@@ -233,19 +233,19 @@
 
   --background: 240 9% 11%;
 
-  --foreground: 240 4% 92%;
+  --foreground: 240 5% 96%;
 
   --border: 240 7% 21%;
 
   --card: 240 8% 14%;
 
-  --card-foreground: 240 4% 92%;
+  --card-foreground: 240 5% 96%;
 
   --card-border: 240 7% 21%;
 
   --sidebar: 240 9% 9%;
 
-  --sidebar-foreground: 240 4% 90%;
+  --sidebar-foreground: 240 5% 96%;
 
   --sidebar-border: 260 6% 18%;
 
@@ -261,7 +261,7 @@
 
   --popover: 240 8% 15%;
 
-  --popover-foreground: 240 4% 92%;
+  --popover-foreground: 240 5% 96%;
 
   --popover-border: 260 6% 22%;
 
@@ -271,15 +271,15 @@
 
   --secondary: 240 7% 20%;
 
-  --secondary-foreground: 240 4% 90%;
+  --secondary-foreground: 240 5% 95%;
 
   --muted: 240 7% 19%;
 
-  --muted-foreground: 250 3% 66%;
+  --muted-foreground: 240 5% 80%;
 
   --accent: 240 7% 21%;
 
-  --accent-foreground: 240 4% 92%;
+  --accent-foreground: 240 5% 96%;
 
   --destructive: 349 100% 40%;
 
@@ -468,3 +468,10 @@ h1,h2,h3{text-wrap:balance}
 
 /* Small red text needs a lighter red to stay readable on the dark surfaces. */
 .dark .text-primary { color: hsl(349 100% 66%); }
+
+/* Dimmed text is lifted in dark mode. Hover and focus keep their own colour. */
+.dark :is(.text-sidebar-foreground\/55, .text-sidebar-foreground\/60, .text-sidebar-foreground\/65, .text-sidebar-foreground\/70):not(:hover, :focus-visible) { color: hsl(var(--sidebar-foreground) / 0.82); }
+.dark .text-sidebar-foreground\/80:not(:hover, :focus-visible, :active) { color: hsl(var(--sidebar-foreground) / 0.95); }
+/* Unavailable links stay visibly dimmer than the rest. */
+.dark .text-sidebar-foreground\/45:not(:hover) { color: hsl(var(--sidebar-foreground) / 0.6); }
+.dark .text-sidebar-primary { color: hsl(349 100% 66%); }

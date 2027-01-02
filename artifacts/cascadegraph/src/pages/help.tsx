@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import { useGetSystemStatus, useHealthCheck } from "@workspace/api-client-react";
 import { ErrorPanel, KV, LoadingBlock, PageHeader, Panel, Tag } from "@/components/common";
 
@@ -32,6 +33,10 @@ export default function HelpPage() {
           <Panel title="Server-declared limitations">
             {s.isLoading ? <LoadingBlock rows={2} /> : s.isError ? <ErrorPanel error={s.error} onRetry={() => s.refetch()} /> :
               <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground" data-testid="list-limitations">{s.data?.limitations.map((l) => <li key={l}>{l}</li>)}</ul>}
+            <p className="mt-3 text-sm">
+              <Link href="/validation" className="text-primary underline-offset-2 hover:underline" data-testid="link-validation">How the simulator was checked</Link>
+              <span className="text-muted-foreground"> on CascadeGraph's own sample project, not on yours.</span>
+            </p>
           </Panel>
         </div>
         <Panel title="System status" className="lg:self-start">

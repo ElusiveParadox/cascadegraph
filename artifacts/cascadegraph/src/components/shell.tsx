@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, ShieldCheck, SlidersHorizontal, Gauge, Plug, Menu, X, LogOut, Moon, Settings, Sun } from "lucide-react";
+import { BookOpen, FileText, FlaskConical, GitCompare, Home, Network, ShieldAlert, SlidersHorizontal, Gauge, Plug, Menu, X, LogOut, Moon, Settings, Sun } from "lucide-react";
 import { useAuthState } from "@/lib/auth-context";
 import { useWorkbenchTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -58,6 +58,13 @@ function AccountFooter({ theme }: { theme: ReturnType<typeof useWorkbenchTheme> 
       )}
     </div>
   );
+}
+
+// The same solid red as the homepage's Sign in button, in light and dark mode alike.
+const BRAND = "flex items-center rounded-full bg-[#E6002B] text-white shadow-[0_10px_22px_-10px_rgba(230,0,43,0.7),inset_0_1px_0_rgba(255,255,255,0.35)]";
+
+function BrandLogo({ className }: { className: string }) {
+  return <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" className={cn("shrink-0 rounded-[10px] border-2 border-white", className)} />;
 }
 
 function useSelection(): Selection {
@@ -127,15 +134,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const s = sel.simulationId;
   const items: { href: string | null; label: string; icon: typeof Home; match: string; hint?: string }[] = [
     { href: homeHref, label: "Overview", icon: Home, match: "/" },
+    { href: "/connect", label: "Connect computer", icon: Plug, match: "/connect" },
+    { href: a ? `/measure/${a}` : null, label: "Measure", icon: Gauge, match: "/measure", hint: "select an analysis" },
     { href: a ? `/analyses/${a}` : null, label: "Service graph", icon: Network, match: "/analyses", hint: "select an analysis" },
     { href: a ? `/policies/${a}` : null, label: "Policies", icon: SlidersHorizontal, match: "/policies", hint: "select an analysis" },
     { href: a ? `/security/${a}` : null, label: "Security", icon: ShieldAlert, match: "/security", hint: "select an analysis" },
     { href: a ? `/simulation/${a}` : null, label: "Simulation", icon: FlaskConical, match: "/simulation", hint: "select an analysis" },
     { href: s ? `/comparison/${s}` : null, label: "Comparison", icon: GitCompare, match: "/comparison", hint: "run a simulation" },
-    { href: a ? `/measure/${a}` : null, label: "Measure", icon: Gauge, match: "/measure", hint: "select an analysis" },
     { href: a ? `/reports/${a}` : null, label: "Report", icon: FileText, match: "/reports", hint: "select an analysis" },
-    { href: "/connect", label: "Connect computer", icon: Plug, match: "/connect" },
-    { href: "/validation", label: "Validation", icon: ShieldCheck, match: "/validation" },
     { href: "/help", label: "Scope & limits", icon: BookOpen, match: "/help" },
   ];
   const nav = (
@@ -170,17 +176,11 @@ export function Shell({ children }: { children: ReactNode }) {
   );
   const side = (
     <div className="flex h-full flex-col overflow-y-auto bg-sidebar text-sidebar-foreground md:rounded-r-3xl">
-      <Link href={homeHref} className="flex items-center gap-2.5 px-4 py-5" data-testid="link-brand">
-        <svg viewBox="0 0 28 28" className="h-7 w-7" aria-hidden>
-          <circle cx="5" cy="14" r="3" fill="hsl(var(--sidebar-primary))" />
-          <circle cx="23" cy="6" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <circle cx="23" cy="22" r="2.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M8 13 L20 7 M8 15 L20 21" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M14 10 l2 -1 M14 18 l2 1" stroke="hsl(var(--sidebar-primary))" strokeWidth="2" />
-        </svg>
-        <div>
-          <div className="font-display text-[16px] leading-none">CascadeGraph</div>
-          <div className="font-editorial mt-1 text-[12px] text-sidebar-foreground/65">retry-policy workbench</div>
+      <Link href={homeHref} className={cn(BRAND, "mx-3 my-4 gap-2.5 py-2 pl-2.5 pr-3 focus-visible:!outline-white")} data-testid="link-brand">
+        <BrandLogo className="h-9 w-9" />
+        <div className="min-w-0">
+          <div className="font-display text-[16px] font-bold leading-none">CascadeGraph</div>
+          <div className="font-editorial mt-1 text-[12px] leading-tight">retry-policy workbench</div>
         </div>
       </Link>
       {nav}
@@ -192,8 +192,11 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#workspace-content" inert={open} className="fixed left-4 top-4 z-50 -translate-y-24 rounded-md bg-primary px-4 py-2 text-primary-foreground shadow-lg focus:translate-y-0">Skip to content</a>
       <aside className="sticky top-0 hidden h-[100dvh] md:block">{side}</aside>
       <div ref={compactNavigation} className="md:hidden">
-        <div className="flex items-center justify-between bg-sidebar px-4 py-3 text-sidebar-foreground">
-          <span className="font-display">CascadeGraph</span>
+        <div className="flex items-center justify-between bg-sidebar px-4 py-1.5 text-sidebar-foreground">
+          <span className={cn(BRAND, "h-9 gap-2 pl-1.5 pr-4")}>
+            <BrandLogo className="h-6 w-6" />
+            <span className="font-display text-[15px] font-bold">CascadeGraph</span>
+          </span>
           <button ref={navigationToggle} onClick={() => setOpen(!open)} aria-label="Toggle navigation" aria-expanded={open} aria-controls={navigationId} data-testid="button-mobile-nav">{open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}</button>
         </div>
         <div id={navigationId} hidden={!open} className="fixed inset-x-0 top-12 bottom-0 z-40"
