@@ -10,6 +10,7 @@ mod options;
 mod proxy;
 mod report;
 mod store;
+mod uninstall;
 
 use std::{
     io::{IsTerminal, Write},
@@ -547,7 +548,7 @@ async fn serve(session: &Session, plan: &Plan, stack: &Stack, expires: u64) -> R
             }
             Ok(None) => failures = 0,
             Err(Trouble::Ended) => {
-                println!("\nThe connection was ended from the web page or expired.");
+                println!("\nThe connection was ended (web page or cg uninstall) or expired.");
                 return Ok(());
             }
             Err(Trouble::Temporary(error)) => {
@@ -581,7 +582,7 @@ async fn log_in(server: &Url, plan: &Plan) -> Result<(Session, u64)> {
     let page = server.join("connect").map_err(|e| e.to_string())?;
     println!("\nYour code:  {}\n", login.code);
     println!("Sign in at {page} and enter it within 10 minutes.");
-    println!("The connection then lasts up to 6 hours. Only the web page can disconnect it.");
+    println!("The connection then lasts up to 6 hours. Disconnect it on the web page (Measure tab).");
     println!("Waiting for the code. Press Ctrl+C to cancel.");
     login.wait(POLL, MAX_FAILED_POLLS).await
 }
@@ -706,9 +707,10 @@ async fn run(options: Options) -> Result<()> {
     };
     if let Some((_, expires)) = &session {
         if matches!(outcome, Ok(true)) {
-            saved.forget(&directory);
-            remember(&saved);
-            println!("The saved connection was deleted.");
+            match store::forget(&directory) {
+                Ok(()) => println!("The saved connection was deleted."),
+                Err(error) => println!("Could not delete the saved connection: {error}."),
+            }
         } else {
             println!(
                 "\nThe connection stays saved for {}: run cg login here to resume it.\n\
@@ -723,6 +725,16 @@ async fn run(options: Options) -> Result<()> {
     removed
 }
 
+async fn remove_everything() -> Result<()> {
+    let mut interrupts = Interrupts::new()?;
+    uninstall::describe();
+    if !confirm("Uninstall?", &mut interrupts).await? {
+        println!("Nothing was removed.");
+        return Ok(());
+    }
+    uninstall::run().await
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let outcome = match options::parse(std::env::args().skip(1)) {
@@ -734,6 +746,7 @@ async fn main() -> ExitCode {
             println!("cascadegraph-measure {VERSION}");
             Ok(())
         }
+        Ok(options::Command::Uninstall) => remove_everything().await,
         Ok(options::Command::Run(options)) => run(*options).await,
         Err(error) => Err(error),
     };

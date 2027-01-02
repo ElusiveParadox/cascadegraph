@@ -2115,6 +2115,82 @@ export const useResumeAgent = <TError = ErrorType<void>,
       return useMutation(getResumeAgentMutationOptions(options), queryClient);
     }
 
+export const getEndAgentUrl = () => {
+
+
+
+
+  return `/api/v1/agent/disconnect`
+}
+
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary The tool ends its connection when it is uninstalled
+ */
+export const endAgent = async ( options?: Parameters<typeof customFetch>[1]): Promise<void> => {
+
+  return customFetch<void>(getEndAgentUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getEndAgentMutationKey = () => ['endAgent'] as const;
+
+export const getEndAgentMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext> => {
+
+const mutationKey = getEndAgentMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof endAgent>>, void> = () => {
+
+
+          return  endAgent(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EndAgentMutationResult = NonNullable<Awaited<ReturnType<typeof endAgent>>>
+
+    export type EndAgentMutationError = ErrorType<void>
+
+
+    /**
+ * Sent as Authorization: Bearer <token>.
+ * @summary The tool ends its connection when it is uninstalled
+ */
+export const useEndAgent = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof endAgent>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof endAgent>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getEndAgentMutationOptions(options), queryClient);
+    }
+
 export const getGetSimulationUrl = (simulationId: string,) => {
 
 

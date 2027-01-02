@@ -140,8 +140,10 @@ def resume(data, digest):
     return {"expires_in": seconds_left(agent["expires_at"])}, True
 
 
-def disconnect(data):
-    """Only the owner's browser ends a connection."""
+def disconnect(data, digest=None):
+    """The owner's browser ends a connection; so does the tool when it is uninstalled."""
+    if digest is not None and not _valid(data.get("agent"), digest):
+        return None, False
     data.update(agent=None)
     return True, True
 

@@ -305,6 +305,15 @@ paths:
       responses:
         "200": { description: The connection is still valid, content: { application/json: { schema: { $ref: "#/components/schemas/AgentSession" } } } }
         "401": { description: The connection has ended }
+  /v1/agent/disconnect:
+    post:
+      operationId: endAgent
+      tags: [measurement]
+      summary: The tool ends its connection when it is uninstalled
+      description: "Sent as Authorization: Bearer <token>."
+      responses:
+        "204": { description: Disconnected }
+        "401": { description: The connection has already ended }
   /v1/simulations/{simulationId}:
     parameters:
       - { name: simulationId, in: path, required: true, schema: { type: string } }

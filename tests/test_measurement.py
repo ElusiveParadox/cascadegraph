@@ -372,17 +372,30 @@ def resume(tool, token):
     return tool.post("/api/v1/agent/session", headers=bearer(token))
 
 
-def test_only_the_web_page_can_disconnect():
+def test_the_web_page_can_disconnect():
     async def check(browser, tool, aid):
         token = await connected(browser, tool, aid)
-        # The tool has no way to end a connection, so a stopped tool can resume it.
-        assert (await tool.post("/api/v1/agent/disconnect", headers=bearer(token))).status_code in {404, 405}
+        # Stopping the tool ends nothing, so it can resume.
         left = (await resume(tool, token)).json()["expires_in"]
         assert 6 * 3600 - 60 < left <= 6 * 3600
         assert (await browser.delete(f"/api/v1/analyses/{aid}/agent")).status_code == 204
         assert (await read(browser, aid))["agent"] is None
         assert (await poll(tool, token)).status_code == 401
         assert (await resume(tool, token)).status_code == 401
+
+    asyncio.run(with_shop(check))
+
+
+def test_an_uninstalled_tool_ends_its_own_connection_and_no_other():
+    async def check(browser, tool, aid):
+        token = await connected(browser, tool, aid)
+        end = "/api/v1/agent/disconnect"
+        assert (await tool.post(end, headers=bearer(f"{aid}.wrong"))).status_code == 401
+        assert (await read(browser, aid))["agent"] is not None
+        assert (await tool.post(end, headers=bearer(token))).status_code == 204
+        assert (await read(browser, aid))["agent"] is None
+        assert (await resume(tool, token)).status_code == 401
+        assert (await tool.post(end, headers=bearer(token))).status_code == 401
 
     asyncio.run(with_shop(check))
 

@@ -1973,6 +1973,13 @@ export const ResumeAgentResponse = zod.object({
 })
 
 
+/**
+ * Sent as Authorization: Bearer <token>.
+ * @summary The tool ends its connection when it is uninstalled
+ */
+export const EndAgentResponse = zod.void()
+
+
 export const GetSimulationParams = zod.object({
   "simulationId": zod.coerce.string()
 })

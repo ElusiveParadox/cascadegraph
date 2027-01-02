@@ -56,7 +56,7 @@ struct Work {
 }
 
 pub enum Trouble {
-    /// Disconnected from the web page, or expired.
+    /// Disconnected from the web page or by `cg uninstall`, or expired.
     Ended,
     Temporary(String),
 }
@@ -149,6 +149,17 @@ impl Session {
                 let left = parsed::<Resumed>(reply).await?.expires_in;
                 Ok(Some((session, left)))
             }
+            _ => Err(refusal(reply).await),
+        }
+    }
+
+    /// Ends a saved connection. One that has already ended counts as done.
+    pub async fn disconnect(server: &Url, token: &str) -> Result<()> {
+        let session = Session::new(server)?;
+        let reply = session.post("api/v1/agent/disconnect", token, None).await?;
+        match reply.status() {
+            StatusCode::UNAUTHORIZED => Ok(()),
+            status if status.is_success() => Ok(()),
             _ => Err(refusal(reply).await),
         }
     }

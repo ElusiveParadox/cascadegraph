@@ -16,6 +16,7 @@ Commands:
   cg --path /checkout/1    count retries here, without sending anything
   cg help                  show this help
   cg version               show the version
+  cg uninstall             disconnect, and remove cg and everything it saved
 
 cg login shows a 12-character code. Enter it on the web page while signed in.
 The first time, it asks for a path to test, and for your site's address if this copy
@@ -24,7 +25,8 @@ has none built in. It remembers what you type.
 A connection lasts up to 6 hours. It is saved in your macOS Keychain, so running
 cg login again in the same folder resumes it without a code. Ctrl+C only stops the tool.
 
-Disconnect from the web page only: Measure tab, Disconnect computer.
+Disconnect on the web page (Measure tab, Disconnect computer) or with cg uninstall.
+brew uninstall alone disconnects nothing and leaves what cg saved.
 
 Options for cg login:
   --server URL         CascadeGraph address
@@ -67,6 +69,7 @@ pub struct Options {
 pub enum Command {
     Help,
     Version,
+    Uninstall,
     Run(Box<Options>),
 }
 
@@ -121,6 +124,14 @@ pub fn parse(args: impl Iterator<Item = String>) -> Result<Command> {
     match args.peek().map(String::as_str) {
         None | Some("help") => return Ok(Command::Help),
         Some("version") => return Ok(Command::Version),
+        Some("uninstall") => {
+            args.next();
+            return match args.next().as_deref() {
+                None => Ok(Command::Uninstall),
+                Some("help" | "--help" | "-h") => Ok(Command::Help),
+                Some(other) => Err(format!("cg uninstall takes no options, not {other:?}")),
+            };
+        }
         Some(word) if !word.starts_with('-') && word != "login" => {
             return Err(format!("unknown command {word:?}; see cg help"))
         }
@@ -242,8 +253,10 @@ mod tests {
             assert!(matches!(run(args), Ok(Command::Help)), "{args:?}");
         }
         assert!(matches!(run(&["version"]), Ok(Command::Version)));
+        assert!(matches!(run(&["uninstall"]), Ok(Command::Uninstall)));
+        assert!(run(&["uninstall", "--new"]).is_err());
         assert!(run(&["logout"]).is_err());
-        for command in ["cg login", "cg help", "cg version", "Disconnect from the web page only"] {
+        for command in ["cg login", "cg help", "cg version", "cg uninstall"] {
             assert!(HELP.contains(command), "{command}");
         }
     }
